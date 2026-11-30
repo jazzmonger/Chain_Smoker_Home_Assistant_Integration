@@ -1,10 +1,10 @@
 {
   "domain": "chain_smoker",
   "name": "Chain Smoker 1-Pot",
-  "codeowners": ["@jazzmonger"],
-  "config_flow": true,
   "after_dependencies": ["frontend", "http", "lovelace", "script", "input_select"],
   "categories": ["appliances_cleaning.cooking"],
+  "codeowners": ["@jazzmonger"],
+  "config_flow": true,
   "dependencies": ["script", "input_select"],
   "documentation": "https://github.com/jazzmonger/Chain_Smoker_Home_Assistant_Integration",
   "integration_type": "device",
