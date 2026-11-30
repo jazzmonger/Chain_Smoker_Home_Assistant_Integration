@@ -2,7 +2,18 @@
 
 Local Home Assistant integration for a Chain Smoker 1-Pot controller. It talks to the MQTT broker on the controller (port 1883). It does not use Home Assistant's MQTT integration, and it does not use the cloud broker.
 
-<img width="652" height="876" alt="image" src="https://github.com/user-attachments/assets/6913975a-c22e-46b9-b415-f2243ec5ac38" />
+Control:
+
+<img width="538" height="879" alt="image" src="https://github.com/user-attachments/assets/c5db53f7-6f13-453c-8aab-f5f47a632ef6" />
+
+Temps:
+
+<img width="840" height="883" alt="image" src="https://github.com/user-attachments/assets/1009cd3a-5fc1-4e63-b47c-b1078bb91bfe" />
+
+Recipes:
+
+<img width="839" height="876" alt="image" src="https://github.com/user-attachments/assets/6f5436e5-bc9c-4930-b79f-da5b2970f67c" />
+
 
 Home Assistant 2026.11 or newer.
 
