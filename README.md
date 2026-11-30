@@ -4,6 +4,10 @@ Local Home Assistant integration for a Chain Smoker 1-Pot controller. It talks t
 
 Home Assistant 2026.11 or newer.
 
+## Phone app
+
+iPhone: [install the Chain Smoker app with TestFlight](https://testflight.apple.com/join/NmAUu4u1).
+
 <!-- ha-marketplace:exclude-start -->
 
 ## Install
@@ -70,9 +74,3 @@ Typical command keys: `go`, `cook_mode` (`Heat` / `Smoke`), `setpoint_f`, `p_lev
 ## Support
 
 Issues: https://github.com/jazzmonger/Chain_Smoker_Home_Assistant_Integration/issues
-
-## Bonus App:
-MacOS app "Chain Smoker.app" emulates the smoker's interface
-
-<img width="328" height="514" alt="image" src="https://github.com/user-attachments/assets/1e13c86d-25b6-47f4-86e0-4198900935db" />
-
