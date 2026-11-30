@@ -41,6 +41,15 @@
       "not_cst1pot": "Service is not a Chain Smoker grill."
     }
   },
+  "options": {
+    "step": {
+      "init": {
+        "data": {
+          "create_dashboard": "Create a sidebar dashboard for this controller on setup"
+        }
+      }
+    }
+  },
   "entity": {
     "sensor": {
       "chamber_temperature": { "name": "Chamber temperature" },
