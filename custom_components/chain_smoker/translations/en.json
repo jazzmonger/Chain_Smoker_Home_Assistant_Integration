@@ -3,7 +3,7 @@
     "flow_title": "Chain Smoker {name}",
     "step": {
       "user": {
-        "title": "Chain Smoker 1-Pot",
+        "title": "Chain Smoker",
         "description": "Enter the grill LAN hostname or IP. The integration connects to the on-grill MQTT broker (default port 1883, topic cst/live).",
         "data": {
           "host": "Host or IP",

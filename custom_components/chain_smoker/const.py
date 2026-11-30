@@ -1,4 +1,4 @@
-"""Constants for the Chain Smoker 1-Pot Home Assistant integration."""
+"""Constants for the Chain Smoker Home Assistant integration."""
 
 from __future__ import annotations
 
@@ -35,7 +35,7 @@ COOK_MODE_OPTIONS = ["Off", "Heat", "Smoke"]
 P_LEVEL_OPTIONS = ["P0", "P1", "P2", "P3", "P4", "Adaptive"]
 
 MANUFACTURER = "Venture Crossing"
-MODEL = "Chain Smoker 1-Pot (2CPU)"
+MODEL = "Chain Smoker"
 
 # On-grill MQTT session (matches stable HA client id Jeff runs in production).
 MQTT_CLIENT_ID = "homeassistant_cst1pot_grill"
