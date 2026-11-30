@@ -1,0 +1,79 @@
+{
+  "config": {
+    "flow_title": "Chain Smoker {name}",
+    "step": {
+      "user": {
+        "title": "Chain Smoker 1-Pot",
+        "description": "Enter the grill LAN hostname or IP. The integration connects to the on-grill MQTT broker (default port 1883, topic cst/live).",
+        "data": {
+          "host": "Host or IP",
+          "mqtt_port": "MQTT port",
+          "mqtt_username": "MQTT username",
+          "mqtt_password": "MQTT password",
+          "use_tls": "Use TLS",
+          "verify_tls": "Verify TLS certificate"
+        }
+      },
+      "zeroconf_confirm": {
+        "title": "Discovered Chain Smoker",
+        "description": "Confirm adding controller {name} on the grill LAN."
+      },
+      "reconfigure": {
+        "title": "Reconfigure Chain Smoker",
+        "data": {
+          "host": "Host or IP",
+          "mqtt_port": "MQTT port",
+          "mqtt_username": "MQTT username",
+          "mqtt_password": "MQTT password",
+          "use_tls": "Use TLS",
+          "verify_tls": "Verify TLS certificate"
+        }
+      }
+    },
+    "error": {
+      "cannot_connect": "Could not connect to the grill MQTT broker or read device_id from retained cst/live. Check host and port 1883, firewall, and credentials (default chainsmoker / smokestuff).",
+      "wrong_device": "That host answered with a different device_id than this config entry."
+    },
+    "abort": {
+      "already_configured": "This grill is already configured.",
+      "already_in_progress": "Setup for this grill is already in progress.",
+      "cannot_connect": "Could not connect to the grill MQTT broker.",
+      "not_cst1pot": "Service is not a Chain Smoker grill."
+    }
+  },
+  "entity": {
+    "sensor": {
+      "chamber_temperature": { "name": "Chamber temperature" },
+      "firepot_temperature": { "name": "Firepot temperature" },
+      "status_message": { "name": "Status" },
+      "phase": { "name": "Cook phase" },
+      "pellet_level": { "name": "Pellet level" },
+      "pellet_distance": { "name": "Pellet distance" },
+      "auger_on_seconds": { "name": "Auger on interval" },
+      "auger_off_seconds": { "name": "Auger off interval" },
+      "wifi_ip": { "name": "Wi-Fi IP" }
+    },
+    "binary_sensor": {
+      "lighting": { "name": "Lighting" },
+      "relighting": { "name": "Relighting" },
+      "light_failed": { "name": "Lighting failed" },
+      "prime_active": { "name": "Prime active" },
+      "wifi_connected": { "name": "Wi-Fi connected" },
+      "ble_paired": { "name": "Phone paired" },
+      "cloud_mqtt": { "name": "Cloud MQTT linked" }
+    },
+    "number": {
+      "smoker_set_temperature": { "name": "Smoker set temperature" }
+    },
+    "select": {
+      "cook_mode": { "name": "Cook mode" },
+      "p_select": { "name": "P select" }
+    },
+    "switch": {
+      "system_on_off": { "name": "System on/off" },
+      "auger": { "name": "Auger" },
+      "fan": { "name": "Fan" },
+      "hotrod": { "name": "Hotrod" }
+    }
+  }
+}

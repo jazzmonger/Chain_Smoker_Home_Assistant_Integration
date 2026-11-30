@@ -1,0 +1,60 @@
+"""Constants for the Chain Smoker 1-Pot Home Assistant integration."""
+
+from __future__ import annotations
+
+DOMAIN = "chain_smoker"
+
+# On-grill broker (see includes/cs1pot_local_mqtt.h, apps/cst_1pot/lib/grill_mqtt.dart).
+DEFAULT_MQTT_PORT = 1883
+DEFAULT_MQTT_USERNAME = "chainsmoker"
+DEFAULT_MQTT_PASSWORD = "smokestuff"
+
+# Single connection alias (Dart GrillMqtt.lanUsername / lanPassword).
+DEFAULT_LAN_MQTT_PORT = DEFAULT_MQTT_PORT
+DEFAULT_LAN_MQTT_USERNAME = DEFAULT_MQTT_USERNAME
+DEFAULT_LAN_MQTT_PASSWORD = DEFAULT_MQTT_PASSWORD
+
+LIVE_TOPIC = "cst/live"
+CMD_TOPIC = "cst/cmd"
+
+CONF_MQTT_PORT = "mqtt_port"
+CONF_MQTT_USERNAME = "mqtt_username"
+CONF_MQTT_PASSWORD = "mqtt_password"
+CONF_USE_TLS = "use_tls"
+CONF_VERIFY_TLS = "verify_tls"
+
+# Legacy v1 config (WebSocket); migrated automatically.
+LEGACY_CONF_WS_PORT = "ws_port"
+
+ZEROCONF_SERVICE_TYPE = "_cst1pot._tcp.local."
+
+SETPOINT_MIN_F = 140.0
+SETPOINT_MAX_F = 450.0
+
+COOK_MODE_OPTIONS = ["Off", "Heat", "Smoke"]
+P_LEVEL_OPTIONS = ["P0", "P1", "P2", "P3", "P4", "Adaptive"]
+
+MANUFACTURER = "Venture Crossing"
+MODEL = "Chain Smoker 1-Pot (2CPU)"
+
+# On-grill MQTT session (matches stable HA client id Jeff runs in production).
+MQTT_CLIENT_ID = "homeassistant_cst1pot_grill"
+MQTT_PROBE_CLIENT_ID = "homeassistant_cst1pot_grill_probe"
+MQTT_KEEPALIVE_S = 30
+MQTT_RECONNECT_MIN_S = 3
+MQTT_RECONNECT_MAX_S = 90
+MQTT_SUPERVISOR_INTERVAL_S = 5
+# Grill publishes cst/live about every 5s (see kLocalMqttLiveIntervalMs).
+LIVE_SNAPSHOT_MAX_AGE_S = 15
+
+# Lovelace storage dashboard (see dashboard.py).
+CONF_CREATE_DASHBOARD = "create_dashboard"
+DEFAULT_CREATE_DASHBOARD = True
+DASHBOARD_URL_PREFIX = "cs-"
+
+# Phone/command frame limit (2CPU UART path; see smoker-operation gospel).
+CMD_PAYLOAD_MAX_BYTES = 1280
+
+PANEL_STATIC_URL = "/chain_smoker_panel"
+PANEL_FRONTEND_PATH = "chain-smoker"
+PANEL_TUNING_FRONTEND_PATH = "chain-smoker-tuning"

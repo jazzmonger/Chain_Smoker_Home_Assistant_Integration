@@ -1,0 +1,8 @@
+{
+  "name": "Chain Smoker 1-Pot",
+  "render_readme": true,
+  "homeassistant": "2026.11.0",
+  "content_in_root": false,
+  "zip_release": true,
+  "filename": "chain_smoker.zip"
+}
