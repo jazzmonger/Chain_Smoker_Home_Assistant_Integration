@@ -29,6 +29,8 @@ iPhone: [install the Chain Smoker app with TestFlight](https://testflight.apple.
 
 ## Android app
 
+Download [Chain Smoker for Android](Apps/Chain-Smoker.apk) and install it.
+
 ## Mac app
 
 Download [Chain Smoker Controller for Mac](Apps/Chain%20Smoker%20Controller.zip), unzip it, and open the app.
