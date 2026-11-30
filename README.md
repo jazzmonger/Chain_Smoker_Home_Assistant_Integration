@@ -18,8 +18,6 @@ Restart Home Assistant after the first install and after each update. The Market
 
 After it is installed: **Settings → Devices & services → Add integration → Chain Smoker 1-Pot**.
 
-[![Open your Home Assistant instance and start setting up a new integration.](https://my.home-assistant.io/badges/config_flow_start.svg)](https://my.home-assistant.io/redirect/config_flow_start/?domain=chain_smoker)
-
 ### Manual copy
 
 Download `chain_smoker.zip` from the latest GitHub release. Extract it so these files sit directly in the integration folder:
