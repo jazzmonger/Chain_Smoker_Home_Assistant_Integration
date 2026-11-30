@@ -1,6 +1,6 @@
 {
   "domain": "chain_smoker",
-  "name": "Chain Smoker 1-Pot",
+  "name": "Chain Smoker",
   "after_dependencies": ["frontend", "http", "lovelace", "script", "input_select"],
   "categories": ["appliances_cleaning.cooking"],
   "codeowners": ["@jazzmonger"],
@@ -10,6 +10,6 @@
   "integration_type": "device",
   "iot_class": "local_push",
   "issue_tracker": "https://github.com/jazzmonger/Chain_Smoker_Home_Assistant_Integration/issues",
-  "version": "2.3.8",
+  "version": "2.3.9",
   "zeroconf": ["_cst1pot._tcp.local."]
 }

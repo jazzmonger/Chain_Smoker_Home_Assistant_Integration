@@ -1,6 +1,6 @@
-# Chain Smoker 1-Pot (Home Assistant)
+# Chain Smoker (Home Assistant)
 
-Local Home Assistant integration for the **2CPU** Chain Smoker 1-Pot grill. The ESP32 runs an **MQTT 3.1.1 broker on port 1883** (`includes/cs1pot_local_mqtt.h`); this integration opens its **own** connection to that broker (it does not use Home Assistant’s global MQTT integration).
+Local Home Assistant integration for a Chain Smoker controller. The ESP32 runs an **MQTT 3.1.1 broker on port 1883** (`includes/cs1pot_local_mqtt.h`); this integration opens its **own** connection to that broker (it does not use Home Assistant’s global MQTT integration).
 
 ## Home Assistant sidebar panel (phone cook UI on web)
 
@@ -46,16 +46,16 @@ The panel loads in a **same-origin** iframe under your HA URL. Flutter reads `ha
    /config/custom_components/chain_smoker/
    ```
 
-   The integration **`icon.png`** matches the Chain Smoker 1-Pot phone app icon.
+   The integration **`icon.png`** matches the Chain Smoker phone app icon.
 
 2. Restart Home Assistant. Home Assistant 2026.11 or newer already includes paho-mqtt 2.1, which this integration imports. Do not pin a second copy.
 
-3. **Settings → Devices & services → Add integration → Chain Smoker 1-Pot**
+3. **Settings → Devices & services → Add integration → Chain Smoker**
 
 ### HACS (custom repository)
 
 1. HACS or the Marketplace → add custom repository `jazzmonger/Chain_Smoker_Home_Assistant_Integration`, category **Integration**.
-2. Install **Chain Smoker 1-Pot** (release zip) and restart HA.
+2. Install **Chain Smoker** (release zip) and restart HA.
 
 ## Setup
 

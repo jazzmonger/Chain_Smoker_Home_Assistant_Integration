@@ -1,4 +1,4 @@
-"""Config flow for Chain Smoker 1-Pot (on-grill MQTT)."""
+"""Config flow for Chain Smoker (on-controller MQTT)."""
 
 from __future__ import annotations
 

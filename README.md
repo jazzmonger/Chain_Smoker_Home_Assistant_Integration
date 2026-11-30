@@ -39,7 +39,7 @@ Download [Chain Smoker Controller for Mac](Apps/Chain%20Smoker%20Controller.zip)
 
 ## Install
 
-[Add this repository in the Marketplace](https://my.home-assistant.io/redirect/marketplace_repository/?owner=jazzmonger&repository=Chain_Smoker_Home_Assistant_Integration&category=integration) (Home Assistant 2026.11 or newer, category Integration), then install **Chain Smoker 1-Pot**.
+[Add this repository in the Marketplace](https://my.home-assistant.io/redirect/marketplace_repository/?owner=jazzmonger&repository=Chain_Smoker_Home_Assistant_Integration&category=integration) (Home Assistant 2026.11 or newer, category Integration), then install **Chain Smoker**.
 
 Home Assistant before 2026.11, with HACS installed: [add this repository in HACS](https://my.home-assistant.io/redirect/hacs_repository/?owner=jazzmonger&repository=Chain_Smoker_Home_Assistant_Integration&category=integration).
 
@@ -47,7 +47,7 @@ Restart Home Assistant after the first install and after each update. The Market
 
 <!-- ha-marketplace:exclude-end -->
 
-After it is installed: **Settings → Devices & services → Add integration → Chain Smoker 1-Pot**.
+After it is installed: **Settings → Devices & services → Add integration → Chain Smoker**.
 
 ### Manual copy
 
