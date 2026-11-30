@@ -4,23 +4,17 @@ Local Home Assistant integration for a Chain Smoker 1-Pot controller. It talks t
 
 Home Assistant 2026.11 or newer.
 
-<!-- hacs_hide -->
-
-[![Open your Home Assistant instance and open a repository in the Marketplace.](https://my.home-assistant.io/badges/marketplace_repository.svg)](https://my.home-assistant.io/redirect/marketplace_repository/?owner=jazzmonger&repository=Chain_Smoker_Home_Assistant_Integration&category=integration)
-
-<!-- hacs_hide -->
+<!-- ha-marketplace:exclude-start -->
 
 ## Install
 
-<!-- hacs_hide -->
+[Add this repository in the Marketplace](https://my.home-assistant.io/redirect/marketplace_repository/?owner=jazzmonger&repository=Chain_Smoker_Home_Assistant_Integration&category=integration) (Home Assistant 2026.11 or newer, category Integration), then install **Chain Smoker 1-Pot**.
 
-Home Assistant 2026.11 or newer: open the button above, add this repository (category Integration), and install **Chain Smoker 1-Pot**.
-
-Home Assistant before 2026.11, with HACS installed: [add this repository in HACS](https://my.home-assistant.io/redirect/hacs_repository/?owner=jazzmonger&repository=Chain_Smoker_Home_Assistant_Integration&category=integration). Category Integration.
+Home Assistant before 2026.11, with HACS installed: [add this repository in HACS](https://my.home-assistant.io/redirect/hacs_repository/?owner=jazzmonger&repository=Chain_Smoker_Home_Assistant_Integration&category=integration).
 
 Restart Home Assistant after the first install and after each update. The Marketplace shows a repair with a restart button when an update needs one.
 
-<!-- hacs_hide -->
+<!-- ha-marketplace:exclude-end -->
 
 After it is installed: **Settings → Devices & services → Add integration → Chain Smoker 1-Pot**.
 
