@@ -21,6 +21,10 @@ Home Assistant 2026.11 or newer.
 
 iPhone: [install the Chain Smoker app with TestFlight](https://testflight.apple.com/join/NmAUu4u1).
 
+## Mac app
+
+Download [Chain Smoker Controller for Mac](Apps/Chain%20Smoker%20Controller.zip), unzip it, and open the app.
+
 <!-- ha-marketplace:exclude-start -->
 
 ## Install
