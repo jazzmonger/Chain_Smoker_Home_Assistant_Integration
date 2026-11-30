@@ -1,6 +1,10 @@
-# Chain Smoker Pellet Grill Controller Integration
+# Chain Smoker™ Pellet Grill Controller Integration
 
-Local Home Assistant integration for a Chain Smoker 1-Pot controller. It talks to the MQTT broker on the controller (port 1883). It does not use Home Assistant's MQTT integration, and it does not use the cloud broker.
+<img width="1154" height="617" alt="image" src="https://github.com/user-attachments/assets/f0dd0de6-21be-41d6-af9e-4ea39f21e880" />
+
+
+
+Local Home Assistant integration for a Chain Smoker 1-Pot controller. It talks to the MQTT broker on the controller (port 1883). 
 
 Control:
 
@@ -21,9 +25,15 @@ Home Assistant 2026.11 or newer.
 
 iPhone: [install the Chain Smoker app with TestFlight](https://testflight.apple.com/join/NmAUu4u1).
 
+<img width="297" height="634" alt="image" src="https://github.com/user-attachments/assets/1d3cd94a-1f3e-440d-bd80-49407de80414" />
+
+## Android app
+
 ## Mac app
 
 Download [Chain Smoker Controller for Mac](Apps/Chain%20Smoker%20Controller.zip), unzip it, and open the app.
+
+<img width="331" height="517" alt="image" src="https://github.com/user-attachments/assets/27d29ed9-16d7-4ee7-ade4-eba83b7e4bd6" />
 
 <!-- ha-marketplace:exclude-start -->
 
