@@ -8,17 +8,15 @@ Home Assistant 2026.11 or newer.
 
 [![Open your Home Assistant instance and open a repository in the Marketplace.](https://my.home-assistant.io/badges/marketplace_repository.svg)](https://my.home-assistant.io/redirect/marketplace_repository/?owner=jazzmonger&repository=Chain_Smoker_Home_Assistant_Integration&category=integration)
 
-[![Open your Home Assistant instance and open a repository inside the Home Assistant Community Store.](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=jazzmonger&repository=Chain_Smoker_Home_Assistant_Integration&category=integration)
-
 <!-- hacs_hide -->
 
 ## Install
 
 <!-- hacs_hide -->
 
-Home Assistant 2026.11 or newer: open the Marketplace badge above, add this repository (category Integration), and install **Chain Smoker 1-Pot**.
+Home Assistant 2026.11 or newer: open the button above, add this repository (category Integration), and install **Chain Smoker 1-Pot**.
 
-Earlier Home Assistant with HACS: open the Community Store badge, add `jazzmonger/Chain_Smoker_Home_Assistant_Integration`, category Integration, and install the release.
+Home Assistant before 2026.11, with HACS installed: [add this repository in HACS](https://my.home-assistant.io/redirect/hacs_repository/?owner=jazzmonger&repository=Chain_Smoker_Home_Assistant_Integration&category=integration). Category Integration.
 
 Restart Home Assistant after the first install and after each update. The Marketplace shows a repair with a restart button when an update needs one.
 
