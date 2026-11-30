@@ -73,5 +73,6 @@ Issues: https://github.com/jazzmonger/Chain_Smoker_Home_Assistant_Integration/is
 
 ## Bonus App:
 MacOS app "Chain Smoker.app" emulates the smoker's interface
+
 <img width="328" height="514" alt="image" src="https://github.com/user-attachments/assets/1e13c86d-25b6-47f4-86e0-4198900935db" />
 
