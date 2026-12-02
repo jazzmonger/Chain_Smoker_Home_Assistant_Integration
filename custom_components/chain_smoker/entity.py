@@ -6,7 +6,7 @@ from homeassistant.helpers.device_registry import DeviceInfo
 from homeassistant.helpers.entity import EntityDescription
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
-from .const import DOMAIN, MANUFACTURER, MODEL
+from .const import DOMAIN, MANUFACTURER, MODEL, PANEL_FRONTEND_PATH
 from .coordinator import ChainSmokerCoordinator
 from .entity_ids import format_entity_id
 
@@ -54,7 +54,9 @@ class ChainSmokerEntity(CoordinatorEntity[ChainSmokerCoordinator]):
             model=MODEL,
             sw_version=data.get("fw"),
             hw_version=data.get("hw_revision"),
-            configuration_url=f"http://{self.coordinator.config_entry.data['host']}/",
+            configuration_url=(
+                f"homeassistant://{PANEL_FRONTEND_PATH}?entry_id={self._entry_id}"
+            ),
         )
 
     @property

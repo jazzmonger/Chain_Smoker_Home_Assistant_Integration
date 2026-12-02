@@ -1,0 +1,40 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Chain Smoker</title>
+</head>
+<body>
+<script>
+(function () {
+  var dest = new URLSearchParams(window.location.search);
+  var parentSearch = '';
+  try {
+    if (window.parent && window.parent !== window) {
+      parentSearch = window.parent.location.search || '';
+    }
+  } catch (e) {
+    parentSearch = '';
+  }
+  if (!parentSearch) {
+    parentSearch = window.location.search || '';
+  }
+  if (parentSearch) {
+    var parentParams = new URLSearchParams(
+      parentSearch.charAt(0) === '?' ? parentSearch.slice(1) : parentSearch
+    );
+    var entryId = parentParams.get('entry_id');
+    if (entryId) {
+      dest.set('entry_id', entryId);
+    }
+    var view = parentParams.get('view');
+    if (view) {
+      dest.set('view', view);
+    }
+  }
+  var qs = dest.toString();
+  window.location.replace('index.html' + (qs ? '?' + qs : ''));
+})();
+</script>
+</body>
+</html>

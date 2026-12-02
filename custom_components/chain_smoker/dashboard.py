@@ -203,6 +203,15 @@ def build_dashboard_config(grill: GrillEntities, **kwargs: Any) -> dict[str, Any
     return _build(grill, **kwargs)
 
 
+async def async_build_dashboard_config(
+    hass: HomeAssistant, grill: GrillEntities, **kwargs: Any
+) -> dict[str, Any]:
+    """Build config loading the reference template off the event loop."""
+    from .dashboard_template import async_build_dashboard_config as _build
+
+    return await _build(hass, grill, **kwargs)
+
+
 def build_extras_from_registry(
     hass: HomeAssistant, entry: ConfigEntry, grill: GrillEntities
 ) -> dict[str, str]:
@@ -303,12 +312,11 @@ async def _create_dashboard_storage(
         "require_admin": False,
     }
     try:
-        await collection.async_create_item(create_payload)
+        item = await collection.async_create_item(create_payload)
     except (HomeAssistantError, ValueError) as err:
         _LOGGER.warning("Dashboard /%s was not created: %s", url_path, err)
         return
 
-    item = collection.data.get(url_path, create_payload)
     _ensure_storage_board_registered(hass, item)
 
     await hass.async_block_till_done(wait_background_tasks=True)
@@ -383,7 +391,7 @@ async def async_ensure_dashboard_for_entry(hass: HomeAssistant, entry: ConfigEnt
     await async_ensure_dashboard_assets(hass, entry, grill.title)
     extras = build_extras_from_registry(hass, entry, grill)
     title = dashboard_sidebar_title(grill.title)
-    config = build_dashboard_config(grill, extras=extras)
+    config = await async_build_dashboard_config(hass, grill, extras=extras)
     await _create_dashboard_storage(hass, url_path, title, config)
 
 

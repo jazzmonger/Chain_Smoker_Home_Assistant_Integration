@@ -18,6 +18,14 @@ from .const import (
 _LOGGER = logging.getLogger(__name__)
 
 
+def _read_panel_build_id(panel_dir: Path) -> str:
+    """Build id written by build-ha-panel-web.sh (cache-busts the iframe URL)."""
+    try:
+        return (panel_dir / "build_id.txt").read_text(encoding="utf-8").strip()
+    except OSError:
+        return ""
+
+
 def _remove_tuning_sidebar_panel(hass: HomeAssistant) -> None:
     """Drop the retired Chain Smoker Tuning sidebar entry if it is still registered."""
     store = hass.data.setdefault(DOMAIN, {})
@@ -65,13 +73,20 @@ async def async_register_panel(hass: HomeAssistant) -> None:
                 ]
             )
             store["panel_static_registered"] = True
+        build_id = await hass.async_add_executor_job(_read_panel_build_id, panel_dir)
+        frame_name = "ha_panel_frame.html"
+        if not (panel_dir / frame_name).is_file():
+            frame_name = "index.html"
+        panel_url = f"{PANEL_STATIC_URL}/{frame_name}"
+        if build_id:
+            panel_url = f"{panel_url}?v={build_id}"
         frontend.async_register_built_in_panel(
             hass,
             component_name="iframe",
             sidebar_title="Chain Smoker",
             sidebar_icon="mdi:grill",
             frontend_url_path=PANEL_FRONTEND_PATH,
-            config={"url": f"{PANEL_STATIC_URL}/index.html"},
+            config={"url": panel_url},
             require_admin=False,
         )
         store["panel_registered"] = True

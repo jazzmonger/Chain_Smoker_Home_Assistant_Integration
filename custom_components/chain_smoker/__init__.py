@@ -55,6 +55,20 @@ async def async_setup(hass: HomeAssistant, config: dict) -> bool:
         await async_get_recipes_store(hass)
 
     hass.async_create_background_task(_load_recipes(), "chain_smoker_recipes_store")
+
+    async def _portal_recipes() -> None:
+        from .portal_recipes import async_setup_portal_recipes
+
+        await async_setup_portal_recipes(hass)
+
+    hass.async_create_background_task(_portal_recipes(), "chain_smoker_portal_recipes")
+
+    async def _load_alerts() -> None:
+        from .alerts_store import async_get_alerts_store
+
+        await async_get_alerts_store(hass)
+
+    hass.async_create_background_task(_load_alerts(), "chain_smoker_alerts_store")
     await async_register_panel(hass)
     return True
 
@@ -91,7 +105,13 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     use_tls = bool(entry.data.get(CONF_USE_TLS, False))
     verify_tls = entry.data.get(CONF_VERIFY_TLS, True)
 
+    from .alerts import ChainSmokerAlertEngine
+    from .alerts_store import async_get_alerts_store
+
     coordinator = ChainSmokerCoordinator(hass, entry, mqtt_client=None)  # type: ignore[arg-type]
+    alerts_store = await async_get_alerts_store(hass)
+    alert_engine = ChainSmokerAlertEngine(hass, entry, coordinator, alerts_store)
+    coordinator.attach_alert_engine(alert_engine)
     mqtt_client = ChainSmokerMqttClient(
         hass,
         host,
@@ -101,12 +121,14 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         use_tls=use_tls,
         verify_tls=bool(verify_tls),
         on_message=coordinator.handle_message,
+        on_alert=alert_engine.handle_alert_topic,
         on_connected=coordinator.handle_connected,
     )
     coordinator.mqtt = mqtt_client
 
     await coordinator.async_config_entry_first_refresh()
     hass.data.setdefault(DOMAIN, {})[entry.entry_id] = coordinator
+    hass.data[DOMAIN].setdefault("alerts", {})[entry.entry_id] = alert_engine
 
     mqtt_client.start()
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
@@ -121,6 +143,9 @@ async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     coordinator: ChainSmokerCoordinator | None = hass.data.get(DOMAIN, {}).get(
         entry.entry_id
     )
+    alerts = hass.data.get(DOMAIN, {}).get("alerts")
+    if isinstance(alerts, dict):
+        alerts.pop(entry.entry_id, None)
     if coordinator is not None:
         await coordinator.async_shutdown()
         if coordinator.mqtt is not None:

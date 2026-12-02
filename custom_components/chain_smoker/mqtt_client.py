@@ -14,6 +14,7 @@ from typing import Any
 import paho.mqtt.client as mqtt
 
 from .const import (
+    ALERT_TOPIC,
     CMD_TOPIC,
     DEFAULT_LAN_MQTT_PASSWORD,
     DEFAULT_LAN_MQTT_PORT,
@@ -30,6 +31,7 @@ from .const import (
 _LOGGER = logging.getLogger(__name__)
 
 OnMessage = Callable[[dict[str, Any]], Awaitable[None] | None]
+OnAlert = Callable[[dict[str, Any]], Awaitable[None] | None]
 OnConnected = Callable[[bool], Awaitable[None] | None]
 
 _TASK_SUPERVISOR = "chain_smoker_mqtt_supervisor"
@@ -98,6 +100,7 @@ class ChainSmokerMqttClient:
         use_tls: bool = False,
         verify_tls: bool = True,
         on_message: OnMessage,
+        on_alert: OnAlert | None = None,
         on_connected: OnConnected | None = None,
     ) -> None:
         self._hass = hass
@@ -108,6 +111,7 @@ class ChainSmokerMqttClient:
         self._use_tls = use_tls
         self._verify_tls = verify_tls
         self._on_message = on_message
+        self._on_alert = on_alert
         self._on_connected = on_connected
         self._client_id = MQTT_CLIENT_ID
         self._client = self._build_client()
@@ -351,6 +355,8 @@ class ChainSmokerMqttClient:
             self._client_id,
         )
         _client.subscribe(LIVE_TOPIC, qos=0)
+        if self._on_alert is not None:
+            _client.subscribe(ALERT_TOPIC, qos=0)
         self._hass.loop.call_soon_threadsafe(
             lambda: _schedule_notify(self._hass, self._notify_connected(True))
         )
@@ -388,8 +394,15 @@ class ChainSmokerMqttClient:
         if not isinstance(raw, dict):
             return
 
+        topic = getattr(msg, "topic", "") or ""
+
+        if topic == ALERT_TOPIC and self._on_alert is not None:
+            handler = self._on_alert
+        else:
+            handler = self._on_message
+
         async def _deliver() -> None:
-            result = self._on_message(raw)
+            result = handler(raw)
             if asyncio.iscoroutine(result):
                 await result
 

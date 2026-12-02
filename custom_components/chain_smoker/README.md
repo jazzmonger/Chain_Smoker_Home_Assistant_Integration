@@ -2,6 +2,12 @@
 
 Local Home Assistant integration for a Chain Smoker controller. The ESP32 runs an **MQTT 3.1.1 broker on port 1883** (`includes/cs1pot_local_mqtt.h`); this integration opens its **own** connection to that broker (it does not use Home Assistant’s global MQTT integration).
 
+## Brand images (integration + Marketplace)
+
+Since Home Assistant **2026.3**, the integration ships icons and logos under `brand/` (256 and 512 px `icon*.png`, `logo*.png`, optional `dark_*` variants). They appear in Settings → Devices & services and HACS. A staging copy for the public [home-assistant/brands](https://github.com/home-assistant/brands) repo lives at `docs/brands/custom_integrations/chain_smoker/` (no separate PR opened from this branch).
+
+The Flutter web panel favicon and PWA icons are copied from `brand/icon.png` when you run `build-ha-panel-web.sh`.
+
 ## Home Assistant sidebar panel (phone cook UI on web)
 
 When at least one grill is configured, the integration registers:
@@ -35,6 +41,10 @@ The panel loads in a **same-origin** iframe under your HA URL. Flutter reads `ha
 | `chain_smoker/subscribe_live` | Stream `cst/live`-shaped JSON for one `entry_id` (immediate snapshot, then updates) |
 | `chain_smoker/unsubscribe_live` | Stop subscription (use the same `id` as subscribe) |
 | `chain_smoker/send_cmd` | Publish JSON to `cst/cmd` via the integration MQTT client (max **1280** bytes) |
+| `chain_smoker/alert_targets` | Notify entities for the panel Settings > Notifications picker |
+| `chain_smoker/notify_settings/get` | Per-grill alert prefs (`.storage`) for the embedded panel |
+| `chain_smoker/notify_settings/set` | Save alert prefs |
+| `chain_smoker/alert/ack` | Publish `alert_ack` on `cst/cmd` (clears retained `cst/alert`) |
 
 ## Install
 

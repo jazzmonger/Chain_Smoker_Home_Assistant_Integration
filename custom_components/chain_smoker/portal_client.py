@@ -1,0 +1,177 @@
+"""Consumer portal HTTP client (same contract as apps/cst_1pot PortalApi)."""
+
+from __future__ import annotations
+
+import json
+import logging
+from dataclasses import dataclass
+from typing import Any
+
+from homeassistant.core import HomeAssistant
+from homeassistant.helpers.aiohttp_client import async_get_clientsession
+
+from .const import DEFAULT_PORTAL_URL, PORTAL_REQUEST_TIMEOUT_S
+
+_LOGGER = logging.getLogger(__name__)
+
+
+@dataclass(slots=True)
+class PortalLoginResult:
+    ok: bool
+    email: str = ""
+    portal_session: str = ""
+    portal_url: str = DEFAULT_PORTAL_URL
+    needs_verification: bool = False
+    error: str | None = None
+
+
+@dataclass(slots=True)
+class PortalFetchResult:
+    ok: bool
+    recipes: list[dict[str, Any]]
+    signed_out: bool = False
+    error: str | None = None
+
+
+def portal_row_from_api(item: dict[str, Any]) -> dict[str, Any]:
+    """Normalize one GET /api/recipes item for the HA panel WebSocket."""
+    timeline = item.get("timeline")
+    if not isinstance(timeline, list):
+        timeline = []
+    steps = item.get("steps")
+    if not isinstance(steps, list):
+        steps = []
+    return {
+        "id": str(item.get("id") or ""),
+        "name": str(item.get("name") or "Recipe"),
+        "version": int(item.get("version") or 1),
+        "updated_at": item.get("updated_at"),
+        "timeline": timeline,
+        "steps": steps,
+        "origin": item.get("origin"),
+        "cook_count": int(item.get("cook_count") or 0),
+    }
+
+
+def portal_document_for_deploy(item: dict[str, Any]) -> dict[str, Any]:
+    """Schema-1 document for recipe deploy over grill MQTT."""
+    rid = str(item.get("id") or "")
+    name = str(item.get("name") or "Recipe")
+    steps = item.get("steps")
+    if not isinstance(steps, list):
+        steps = []
+    return {
+        "schema": 1,
+        "id": rid,
+        "name": name,
+        "version": int(item.get("version") or 1),
+        "steps": steps,
+    }
+
+
+async def async_portal_login(
+    hass: HomeAssistant,
+    *,
+    email: str,
+    password: str,
+    portal_url: str | None = None,
+) -> PortalLoginResult:
+    base = (portal_url or DEFAULT_PORTAL_URL).rstrip("/")
+    url = f"{base}/api/login"
+    body = json.dumps({"email": email.strip().lower(), "password": password})
+    session = async_get_clientsession(hass)
+    try:
+        async with session.post(
+            url,
+            data=body,
+            headers={"Content-Type": "application/json"},
+            timeout=PORTAL_REQUEST_TIMEOUT_S,
+        ) as resp:
+            text = await resp.text()
+            if resp.status == 401:
+                return PortalLoginResult(ok=False, error="Invalid email or password")
+            if resp.status != 200:
+                return PortalLoginResult(
+                    ok=False, error="Could not sign in to the portal"
+                )
+            data = json.loads(text)
+    except TimeoutError:
+        return PortalLoginResult(ok=False, error="Portal request timed out")
+    except (json.JSONDecodeError, TypeError, ValueError):
+        return PortalLoginResult(ok=False, error="Invalid portal response")
+    except OSError as err:
+        _LOGGER.debug("portal login unreachable: %s", err)
+        return PortalLoginResult(ok=False, error="Portal is unreachable")
+
+    if not isinstance(data, dict):
+        return PortalLoginResult(ok=False, error="Invalid portal response")
+    if data.get("needs_verification"):
+        return PortalLoginResult(
+            ok=False,
+            needs_verification=True,
+            error="Confirm your email on the portal, then sign in again.",
+        )
+    token = str(data.get("portal_session") or "").strip()
+    if not token:
+        return PortalLoginResult(ok=False, error="Portal did not return a session")
+    out_url = str(data.get("portal_url") or base).rstrip("/")
+    return PortalLoginResult(
+        ok=True,
+        email=str(data.get("email") or email).strip().lower(),
+        portal_session=token,
+        portal_url=out_url,
+    )
+
+
+async def async_portal_fetch_recipes(
+    hass: HomeAssistant,
+    *,
+    portal_url: str,
+    portal_session: str,
+) -> PortalFetchResult:
+    url = f"{portal_url.rstrip('/')}/api/recipes"
+    session = async_get_clientsession(hass)
+    headers = {"Authorization": f"Bearer {portal_session}"}
+    try:
+        async with session.get(
+            url, headers=headers, timeout=PORTAL_REQUEST_TIMEOUT_S
+        ) as resp:
+            text = await resp.text()
+            if resp.status == 401:
+                return PortalFetchResult(ok=False, recipes=[], signed_out=True)
+            if resp.status != 200:
+                return PortalFetchResult(
+                    ok=False,
+                    recipes=[],
+                    error="Could not load recipes from the portal",
+                )
+            data = json.loads(text)
+    except TimeoutError:
+        return PortalFetchResult(
+            ok=False, recipes=[], error="Portal request timed out"
+        )
+    except (json.JSONDecodeError, TypeError, ValueError):
+        return PortalFetchResult(
+            ok=False, recipes=[], error="Invalid portal response"
+        )
+    except OSError as err:
+        _LOGGER.debug("portal recipes unreachable: %s", err)
+        return PortalFetchResult(
+            ok=False, recipes=[], error="Portal is unreachable"
+        )
+
+    if not isinstance(data, dict):
+        return PortalFetchResult(
+            ok=False, recipes=[], error="Invalid portal response"
+        )
+    raw = data.get("recipes")
+    if not isinstance(raw, list):
+        return PortalFetchResult(
+            ok=False, recipes=[], error="Invalid portal response"
+        )
+    rows = [
+        portal_row_from_api(item)
+        for item in raw
+        if isinstance(item, dict) and str(item.get("id") or "").strip()
+    ]
+    return PortalFetchResult(ok=True, recipes=rows)

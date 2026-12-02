@@ -15,6 +15,7 @@ DEFAULT_LAN_MQTT_USERNAME = DEFAULT_MQTT_USERNAME
 DEFAULT_LAN_MQTT_PASSWORD = DEFAULT_MQTT_PASSWORD
 
 LIVE_TOPIC = "cst/live"
+ALERT_TOPIC = "cst/alert"
 CMD_TOPIC = "cst/cmd"
 
 CONF_MQTT_PORT = "mqtt_port"
@@ -50,10 +51,20 @@ LIVE_SNAPSHOT_MAX_AGE_S = 15
 # Lovelace storage dashboard (see dashboard.py).
 CONF_CREATE_DASHBOARD = "create_dashboard"
 DEFAULT_CREATE_DASHBOARD = True
+
+CONF_PORTAL_EMAIL = "portal_email"
+CONF_PORTAL_PASSWORD = "portal_password"
+CONF_PORTAL_URL = "portal_url"
+CONF_PORTAL_SIGN_OUT = "portal_sign_out"
 DASHBOARD_URL_PREFIX = "cs-"
 
 # Phone/command frame limit (2CPU UART path; see smoker-operation gospel).
 CMD_PAYLOAD_MAX_BYTES = 1280
+
+DEFAULT_PORTAL_URL = "https://1pot.chainsmoker.net/1pot"
+PORTAL_REQUEST_TIMEOUT_S = 25
+PORTAL_RECIPES_REFRESH_INTERVAL_S = 15 * 60
+PORTAL_RECIPES_PANEL_MIN_INTERVAL_S = 45
 
 PANEL_STATIC_URL = "/chain_smoker_panel"
 PANEL_FRONTEND_PATH = "chain-smoker"

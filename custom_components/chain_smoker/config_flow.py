@@ -21,15 +21,23 @@ from .const import (
     CONF_MQTT_PASSWORD,
     CONF_MQTT_PORT,
     CONF_MQTT_USERNAME,
+    CONF_PORTAL_EMAIL,
+    CONF_PORTAL_PASSWORD,
+    CONF_PORTAL_SIGN_OUT,
+    CONF_PORTAL_URL,
     CONF_USE_TLS,
     CONF_VERIFY_TLS,
     DEFAULT_CREATE_DASHBOARD,
     DEFAULT_LAN_MQTT_PASSWORD,
     DEFAULT_LAN_MQTT_PORT,
     DEFAULT_LAN_MQTT_USERNAME,
+    DEFAULT_PORTAL_URL,
     DOMAIN,
     ZEROCONF_SERVICE_TYPE,
 )
+from .portal_account_store import async_get_portal_account_store
+from .portal_client import async_portal_login
+from .portal_recipes import async_get_portal_recipes_manager
 from .mqtt_client import probe_device_id
 
 
@@ -322,6 +330,14 @@ class ChainSmokerOptionsFlow(config_entries.OptionsFlowWithConfigEntry):
     async def async_step_init(
         self, user_input: dict[str, Any] | None = None
     ) -> FlowResult:
+        return self.async_show_menu(
+            step_id="init",
+            menu_options=["dashboard", "portal_account"],
+        )
+
+    async def async_step_dashboard(
+        self, user_input: dict[str, Any] | None = None
+    ) -> FlowResult:
         if user_input is not None:
             return self.async_create_entry(title="", data=user_input)
         schema = vol.Schema(
@@ -334,4 +350,76 @@ class ChainSmokerOptionsFlow(config_entries.OptionsFlowWithConfigEntry):
                 ): bool,
             }
         )
-        return self.async_show_form(step_id="init", data_schema=schema)
+        return self.async_show_form(step_id="dashboard", data_schema=schema)
+
+    async def async_step_portal_account(
+        self, user_input: dict[str, Any] | None = None
+    ) -> FlowResult:
+        errors: dict[str, str] = {}
+        account = await async_get_portal_account_store(self.hass)
+        snap = account.snapshot()
+
+        if user_input is not None:
+            if user_input.get(CONF_PORTAL_SIGN_OUT):
+                await account.async_clear()
+                mgr = await async_get_portal_recipes_manager(self.hass)
+                await mgr.async_refresh(force=True)
+                return self.async_create_entry(
+                    title="", data=dict(self.config_entry.options)
+                )
+            email = str(user_input.get(CONF_PORTAL_EMAIL) or "").strip()
+            password = str(user_input.get(CONF_PORTAL_PASSWORD) or "")
+            portal_url = str(
+                user_input.get(CONF_PORTAL_URL) or DEFAULT_PORTAL_URL
+            ).strip()
+            if not email or not password:
+                errors["base"] = "missing_credentials"
+            else:
+                login = await async_portal_login(
+                    self.hass,
+                    email=email,
+                    password=password,
+                    portal_url=portal_url,
+                )
+                if not login.ok:
+                    if login.needs_verification:
+                        errors["base"] = "needs_verification"
+                    elif login.error and "Invalid" in login.error:
+                        errors["base"] = "invalid_auth"
+                    elif login.error and "unreachable" in login.error.lower():
+                        errors["base"] = "cannot_reach"
+                    else:
+                        errors["base"] = "portal_error"
+                else:
+                    await account.async_save_session(
+                        email=login.email or email,
+                        portal_url=login.portal_url or portal_url,
+                        portal_session=login.portal_session,
+                    )
+                    mgr = await async_get_portal_recipes_manager(self.hass)
+                    await mgr.async_refresh(force=True)
+                    return self.async_create_entry(
+                        title="", data=dict(self.config_entry.options)
+                    )
+
+        description = {
+            "signed_in": "yes" if snap["has_session"] else "no",
+            "email": snap["email"] or "—",
+        }
+        schema = vol.Schema(
+            {
+                vol.Required(CONF_PORTAL_EMAIL, default=snap["email"] or ""): str,
+                vol.Required(CONF_PORTAL_PASSWORD, default=""): str,
+                vol.Optional(
+                    CONF_PORTAL_URL,
+                    default=snap.get("portal_url") or DEFAULT_PORTAL_URL,
+                ): str,
+                vol.Optional(CONF_PORTAL_SIGN_OUT, default=False): bool,
+            }
+        )
+        return self.async_show_form(
+            step_id="portal_account",
+            data_schema=schema,
+            errors=errors,
+            description_placeholders=description,
+        )

@@ -5,7 +5,10 @@ from __future__ import annotations
 import logging
 from collections.abc import Callable
 from datetime import datetime, timedelta
-from typing import Any
+from typing import TYPE_CHECKING, Any
+
+if TYPE_CHECKING:
+    from .alerts import ChainSmokerAlertEngine
 
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant, callback
@@ -42,6 +45,7 @@ class ChainSmokerCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         self.last_message_at: datetime | None = None
         self._device_id: str | None = None
         self._unsub_stale: Callable[[], None] | None = None
+        self._alert_engine: ChainSmokerAlertEngine | None = None
 
     async def async_config_entry_first_refresh(self) -> None:
         """Push integration: seed empty data without polling."""
@@ -85,6 +89,8 @@ class ChainSmokerCoordinator(DataUpdateCoordinator[dict[str, Any]]):
 
         self.last_message_at = datetime.now()
         self.async_set_updated_data(parsed)
+        if self._alert_engine is not None:
+            self._alert_engine.handle_live(parsed)
         display = parsed.get("smoker_display_name")
         if display:
             self.hass.async_create_task(
@@ -102,6 +108,9 @@ class ChainSmokerCoordinator(DataUpdateCoordinator[dict[str, Any]]):
     def handle_connected(self, connected: bool) -> None:
         self.connected = connected
         self.async_update_listeners()
+
+    def attach_alert_engine(self, engine: ChainSmokerAlertEngine) -> None:
+        self._alert_engine = engine
 
     async def async_send(self, payload: dict[str, Any]) -> None:
         if self.mqtt is None:

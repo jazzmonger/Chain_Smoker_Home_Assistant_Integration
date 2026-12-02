@@ -9,51 +9,12 @@ from typing import Any
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.storage import Store
 
-STORAGE_VERSION = 1
+STORAGE_VERSION = 2
 STORAGE_KEY = "chain_smoker.recipes"
 
-BUNDLED_RECIPES: list[dict[str, Any]] = [
-    {
-        "schema": 1,
-        "id": "ha-demo-brisket",
-        "name": "Brisket",
-        "version": 1,
-        "steps": [
-            {"action": "heat", "setpoint_f": 225, "until": {"duration_min": 240}},
-            {
-                "action": "heat",
-                "setpoint_f": 250,
-                "until": {"probe": {"index": 1, "temp_f": 204}},
-            },
-            {"action": "off", "until": {"kind": "immediate"}},
-        ],
-    },
-    {
-        "schema": 1,
-        "id": "ha-demo-pork",
-        "name": "Pork shoulder",
-        "version": 1,
-        "steps": [
-            {
-                "action": "smoke",
-                "setpoint_f": 225,
-                "p_index": 2,
-                "until": {"probe": {"index": 2, "temp_f": 195}},
-            },
-            {"action": "off", "until": {"kind": "immediate"}},
-        ],
-    },
-    {
-        "schema": 1,
-        "id": "ha-demo-chicken",
-        "name": "Chicken",
-        "version": 1,
-        "steps": [
-            {"action": "heat", "setpoint_f": 325, "until": {"duration_min": 90}},
-            {"action": "off", "until": {"kind": "immediate"}},
-        ],
-    },
-]
+_DEMO_RECIPE_IDS = frozenset(
+    {"ha-demo-brisket", "ha-demo-pork", "ha-demo-chicken"}
+)
 
 
 def _step_line(step: dict[str, Any]) -> str:
@@ -120,20 +81,37 @@ def catalog_payload(recipes: list[dict[str, Any]]) -> dict[str, Any]:
     return {"signed_in": True, "recipes": items}
 
 
+class _RecipesStore(Store):
+    """v1 -> v2: same shape; demo rows are dropped in async_load."""
+
+    async def _async_migrate_func(
+        self, old_major_version: int, old_minor_version: int, old_data: Any
+    ) -> Any:
+        return old_data
+
+
 class ChainSmokerRecipesStore:
     def __init__(self, hass: HomeAssistant) -> None:
-        self._store = Store(hass, STORAGE_VERSION, STORAGE_KEY)
+        self._store = _RecipesStore(hass, STORAGE_VERSION, STORAGE_KEY)
         self._data: dict[str, Any] | None = None
 
     async def async_load(self) -> None:
         loaded = await self._store.async_load()
         if not isinstance(loaded, dict):
-            loaded = {"recipes": [], "imported": False}
-        if not loaded.get("imported"):
-            seeded = []
-            for doc in BUNDLED_RECIPES:
-                seeded.append(_new_row_from_document(copy.deepcopy(doc)))
-            loaded = {"recipes": seeded, "imported": True}
+            loaded = {"recipes": [], "imported": True}
+        loaded.setdefault("recipes", [])
+        loaded.setdefault("imported", True)
+        if loaded.get("imported") is False:
+            loaded["imported"] = True
+            await self._store.async_save(loaded)
+        recipes = loaded.get("recipes") or []
+        cleaned = [
+            r
+            for r in recipes
+            if isinstance(r, dict) and r.get("id") not in _DEMO_RECIPE_IDS
+        ]
+        if len(cleaned) != len(recipes):
+            loaded["recipes"] = cleaned
             await self._store.async_save(loaded)
         self._data = loaded
 
@@ -207,6 +185,21 @@ def _new_row_from_document(doc: dict[str, Any]) -> dict[str, Any]:
         "document": doc,
         "timeline": _timeline_lines(doc),
     }
+
+
+async def async_strip_demo_recipes(hass: HomeAssistant) -> None:
+    """Remove legacy HA demo recipes after portal recipes are available."""
+    store = await async_get_recipes_store(hass)
+    assert store._data is not None
+    recipes = store._data.get("recipes") or []
+    kept = [
+        r
+        for r in recipes
+        if isinstance(r, dict) and r.get("id") not in _DEMO_RECIPE_IDS
+    ]
+    if len(kept) != len(recipes):
+        store._data["recipes"] = kept
+        await store._store.async_save(store._data)
 
 
 async def async_get_recipes_store(hass: HomeAssistant) -> ChainSmokerRecipesStore:

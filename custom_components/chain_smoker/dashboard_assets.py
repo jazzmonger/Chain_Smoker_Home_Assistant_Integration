@@ -60,6 +60,18 @@ def theme_helper_object_id(hex_suffix: str) -> str:
     return f"chain_smoker_{hex_suffix}_dashboard_theme"
 
 
+def _input_select_storage_collection(hass: HomeAssistant):
+    """Find the input_select storage collection (HA 2024+ helpers API)."""
+    try:
+        from homeassistant.components.input_select import InputSelectStorageCollection
+    except ImportError:
+        return None
+    for value in hass.data.values():
+        if isinstance(value, InputSelectStorageCollection):
+            return value
+    return None
+
+
 def theme_helper_entity_id(hex_suffix: str) -> str:
     from homeassistant.components.input_select import DOMAIN as INPUT_SELECT_DOMAIN
 
@@ -103,24 +115,44 @@ async def async_ensure_theme_helper(
         return entity_id
 
     from homeassistant.components.input_select import DOMAIN as ISD, InputSelect
-
-    component = hass.data.get(ISD)
-    if component is None:
-        _LOGGER.warning("input_select not loaded; theme helper %s unavailable", entity_id)
-        return entity_id
+    from homeassistant.helpers.entity_component import EntityComponent
 
     object_id = theme_helper_object_id(hex_suffix)
-    ent = InputSelect.from_yaml(
-        {
-            CONF_ID: object_id,
-            CONF_NAME: f"{display_name} dashboard theme",
-            CONF_OPTIONS: list(THEME_OPTIONS),
-            CONF_INITIAL: THEME_DEFAULT,
-            "icon": "mdi:palette-outline",
-        }
-    )
-    await component.async_add_entities([ent])
-    return entity_id
+    if ISD not in hass.config.components:
+        _LOGGER.debug("input_select not loaded; skip theme helper %s", object_id)
+        return ""
+    payload = {
+        CONF_ID: object_id,
+        CONF_NAME: f"{display_name} dashboard theme",
+        CONF_OPTIONS: list(THEME_OPTIONS),
+        CONF_INITIAL: THEME_DEFAULT,
+        "icon": "mdi:palette-outline",
+    }
+
+    component = hass.data.get(ISD)
+    if isinstance(component, EntityComponent):
+        try:
+            ent = InputSelect.from_yaml(payload)
+            await component.async_add_entities([ent])
+            return entity_id
+        except Exception as err:  # noqa: BLE001
+            _LOGGER.warning(
+                "Could not register yaml input_select %s: %s", object_id, err
+            )
+
+    coll = _input_select_storage_collection(hass)
+    if coll is not None:
+        try:
+            await coll.async_create_item(payload)
+            return entity_id
+        except Exception as err:  # noqa: BLE001
+            if hass.states.get(entity_id) is not None:
+                return entity_id
+            _LOGGER.warning(
+                "Could not create input_select helper %s: %s", object_id, err
+            )
+
+    return entity_id if hass.states.get(entity_id) is not None else ""
 
 
 async def async_ensure_dashboard_assets(

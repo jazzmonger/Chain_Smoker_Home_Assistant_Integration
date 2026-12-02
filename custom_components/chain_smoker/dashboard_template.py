@@ -25,10 +25,18 @@ _HEX_IN_ENTITY_RE = re.compile(
 )
 
 
-def _reference_views() -> list[dict[str, Any]]:
+def _load_reference_views_sync() -> list[dict[str, Any]]:
     pkg = Path(__file__).resolve().parent / "lovelace_reference_views.json"
     with pkg.open(encoding="utf-8") as handle:
         return json.load(handle)
+
+
+def _reference_views() -> list[dict[str, Any]]:
+    return _load_reference_views_sync()
+
+
+async def aload_reference_views(hass: HomeAssistant) -> list[dict[str, Any]]:
+    return await hass.async_add_executor_job(_load_reference_views_sync)
 
 
 def hex_suffix_from_grill(grill: GrillEntities) -> str:
@@ -184,19 +192,19 @@ def build_extras_from_registry(
     return resolved
 
 
-def build_dashboard_config(
+def _assemble_dashboard_config(
     grill: GrillEntities,
+    views: list[dict[str, Any]],
     *,
     hex_suffix: str | None = None,
     theme_entity: str | None = None,
     extras: dict[str, str] | None = None,
 ) -> dict[str, Any]:
-    """Four-tab Lovelace config (control, temps, recipes, config) from the live template."""
     hex_suffix = hex_suffix or hex_suffix_from_grill(grill)
     theme_entity = theme_entity or theme_helper_entity_id(hex_suffix)
     extra_map = extras or {}
 
-    views = copy.deepcopy(_reference_views())
+    views = copy.deepcopy(views)
     views = _replace_in_obj(
         views, grill=grill, hex_suffix=hex_suffix, theme_entity=theme_entity
     )
@@ -228,6 +236,42 @@ def build_dashboard_config(
             view["cards"][markdown_idx] = glance
 
     return {"views": views}
+
+
+def build_dashboard_config(
+    grill: GrillEntities,
+    *,
+    hex_suffix: str | None = None,
+    theme_entity: str | None = None,
+    extras: dict[str, str] | None = None,
+) -> dict[str, Any]:
+    """Four-tab Lovelace config (control, temps, recipes, config) from the live template."""
+    return _assemble_dashboard_config(
+        grill,
+        _reference_views(),
+        hex_suffix=hex_suffix,
+        theme_entity=theme_entity,
+        extras=extras,
+    )
+
+
+async def async_build_dashboard_config(
+    hass: HomeAssistant,
+    grill: GrillEntities,
+    *,
+    hex_suffix: str | None = None,
+    theme_entity: str | None = None,
+    extras: dict[str, str] | None = None,
+) -> dict[str, Any]:
+    """Same as [build_dashboard_config] without blocking the event loop on file I/O."""
+    views = await aload_reference_views(hass)
+    return _assemble_dashboard_config(
+        grill,
+        views,
+        hex_suffix=hex_suffix,
+        theme_entity=theme_entity,
+        extras=extras,
+    )
 
 
 def has_config_view(config: dict[str, Any] | None) -> bool:
