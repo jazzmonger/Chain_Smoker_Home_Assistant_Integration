@@ -18,6 +18,14 @@
 
   <meta charset="UTF-8">
   <meta content="IE=Edge" http-equiv="X-UA-Compatible">
+  <!--
+    iPad Chrome/Brave (WebKit with their own toolbars) do not shrink 100vh or
+    the iframe to the visible viewport the way Safari does. Fit the document
+    to the HA iframe container, never to the window, and cap the iframe to the
+    visible intersection with the top visualViewport. Do not add extra
+    safe-area padding: hass-subpage already excludes those insets.
+  -->
+  <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="description" content="Chain Smoker cook panel for Home Assistant.">
 
   <!-- iOS meta tags & icons -->
@@ -31,8 +39,135 @@
 
   <title>Chain Smoker</title>
   <link rel="manifest" href="manifest.json">
+  <style>
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      overscroll-behavior: none;
+      background: #080A0C;
+    }
+  </style>
 </head>
 <body>
+  <script>
+(function () {
+  var lastH = 0;
+  var lastW = 0;
+
+  // HA's own inline size (if any) for the iframe, captured before we cap it.
+  var hostSize = null;
+
+  // Hand the iframe back to the host layout so the next measurement sees its
+  // natural size. Without this the cap we set earlier is what gets measured,
+  // and the iframe could only ever shrink (stuck short after rotating from
+  // landscape to portrait, or when the browser toolbar collapses).
+  function releaseIframe(iframe) {
+    if (!hostSize) {
+      hostSize = {
+        h: iframe.style.getPropertyValue("height"),
+        hp: iframe.style.getPropertyPriority("height"),
+        mh: iframe.style.getPropertyValue("max-height"),
+        mhp: iframe.style.getPropertyPriority("max-height")
+      };
+    }
+    if (hostSize.h) {
+      iframe.style.setProperty("height", hostSize.h, hostSize.hp);
+    } else {
+      iframe.style.removeProperty("height");
+    }
+    if (hostSize.mh) {
+      iframe.style.setProperty("max-height", hostSize.mh, hostSize.mhp);
+    } else {
+      iframe.style.removeProperty("max-height");
+    }
+  }
+
+  function visibleSize() {
+    var w;
+    var h;
+    try {
+      var iframe = window.frameElement;
+      var topWin = (iframe && window.top) ? window.top : window;
+      var vv = topWin.visualViewport;
+      var vw = vv ? vv.width : topWin.innerWidth;
+      var vh = vv ? vv.height : topWin.innerHeight;
+      var vLeft = vv ? vv.offsetLeft : 0;
+      var vTop = vv ? vv.offsetTop : 0;
+      if (!iframe) {
+        return {w: Math.max(1, Math.round(vw)), h: Math.max(1, Math.round(vh))};
+      }
+      releaseIframe(iframe);
+      var r = iframe.getBoundingClientRect();
+      var left = Math.max(r.left, vLeft);
+      var top = Math.max(r.top, vTop);
+      var right = Math.min(r.right, vLeft + vw);
+      var bottom = Math.min(r.bottom, vTop + vh);
+      w = Math.max(1, Math.round(right - left));
+      h = Math.max(1, Math.round(bottom - top));
+      return {w: w, h: h};
+    } catch (e) {
+      w = window.innerWidth;
+      h = window.innerHeight;
+      return {w: Math.max(1, Math.round(w || 1)), h: Math.max(1, Math.round(h || 1))};
+    }
+  }
+
+  function apply() {
+    var size = visibleSize();
+    var w = size.w;
+    var h = size.h;
+    if (h < 80 || w < 80) {
+      return;
+    }
+    document.documentElement.style.height = h + "px";
+    document.documentElement.style.width = w + "px";
+    if (document.body) {
+      document.body.style.height = h + "px";
+      document.body.style.width = w + "px";
+    }
+    try {
+      var iframe = window.frameElement;
+      if (iframe) {
+        var current = Math.round(iframe.getBoundingClientRect().height);
+        if (Math.abs(current - h) > 1) {
+          iframe.style.setProperty("height", h + "px", "important");
+          iframe.style.setProperty("max-height", h + "px", "important");
+        }
+      }
+    } catch (e) {}
+    if (w !== lastW || h !== lastH) {
+      lastW = w;
+      lastH = h;
+      try {
+        window.dispatchEvent(new Event("resize"));
+      } catch (e2) {}
+    }
+  }
+
+  apply();
+  window.addEventListener("resize", apply);
+  window.addEventListener("orientationchange", apply);
+  window.addEventListener("pageshow", apply);
+  if (window.visualViewport) {
+    window.visualViewport.addEventListener("resize", apply);
+    window.visualViewport.addEventListener("scroll", apply);
+  }
+  try {
+    if (window.top && window.top !== window && window.top.visualViewport) {
+      window.top.visualViewport.addEventListener("resize", apply);
+      window.top.visualViewport.addEventListener("scroll", apply);
+    }
+  } catch (e) {}
+  if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", apply);
+  }
+  window.addEventListener("load", apply);
+  window.__csPanelViewport = {visibleSize: visibleSize, apply: apply};
+})();
+  </script>
   <!--
     You can customize the "flutter_bootstrap.js" script.
     This is useful to provide a custom configuration to the Flutter loader
@@ -41,6 +176,6 @@
     For more details:
     * https://docs.flutter.dev/platform-integration/web/initialization
   -->
-  <script src="flutter_bootstrap.js?v=5ec4301f9312" async></script>
+  <script src="flutter_bootstrap.js?v=9eafe4ae44b1" async></script>
 </body>
 </html>

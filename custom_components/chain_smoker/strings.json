@@ -51,7 +51,7 @@
       },
       "dashboard": {
         "data": {
-          "create_dashboard": "Create a sidebar dashboard for this controller on setup"
+          "create_dashboard": "Create a CS-controller-name sidebar dashboard on setup (url /cs-id)"
         }
       },
       "portal_account": {

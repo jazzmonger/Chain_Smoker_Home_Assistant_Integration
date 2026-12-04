@@ -16,6 +16,8 @@ from .const import CMD_PAYLOAD_MAX_BYTES, DOMAIN
 from .coordinator import ChainSmokerCoordinator
 from .alerts import async_list_notify_targets
 from .alerts_store import async_get_alerts_store
+from .integration_about import async_integration_about
+from .portal_client import async_portal_fetch_firmware_latest
 from .portal_recipes import async_get_portal_recipes_manager
 from .recipes_store import async_get_recipes_store, catalog_payload
 
@@ -423,7 +425,53 @@ def async_setup(hass: HomeAssistant) -> None:
             return
         connection.send_result(msg["id"], {"success": True})
 
+
+    @websocket_api.websocket_command(
+        {
+            vol.Required("type"): "chain_smoker/firmware_latest",
+            vol.Required("hw_revision"): str,
+            vol.Optional("cache_bust", default=False): bool,
+        }
+    )
+    @websocket_api.async_response
+    async def ws_firmware_latest(
+        hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict
+    ) -> None:
+        """Read-only portal catalog for the firmware page. Never flashes."""
+        hw = str(msg.get("hw_revision") or "")
+        bust = bool(msg.get("cache_bust"))
+        result = await async_portal_fetch_firmware_latest(
+            hass, hw_revision=hw, cache_bust=bust
+        )
+        if not result.ok or result.catalog is None:
+            connection.send_error(
+                msg["id"],
+                "not_found" if result.status == 404 else "portal_error",
+                result.error or "Could not load the firmware catalog",
+            )
+            return
+        connection.send_result(msg["id"], {"catalog": result.catalog})
+
+
+    @websocket_api.websocket_command(
+        {
+            vol.Required("type"): "chain_smoker/integration_about",
+            vol.Optional("refresh", default=False): bool,
+        }
+    )
+    @websocket_api.async_response
+    async def ws_integration_about(
+        hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict
+    ) -> None:
+        """Installed integration version and a cached GitHub latest check."""
+        refresh = bool(msg.get("refresh"))
+        payload = await async_integration_about(hass, refresh=refresh)
+        connection.send_result(msg["id"], payload)
+
+
     websocket_api.async_register_command(hass, ws_alert_targets)
     websocket_api.async_register_command(hass, ws_notify_settings_get)
     websocket_api.async_register_command(hass, ws_notify_settings_set)
     websocket_api.async_register_command(hass, ws_alert_ack)
+    websocket_api.async_register_command(hass, ws_firmware_latest)
+    websocket_api.async_register_command(hass, ws_integration_about)

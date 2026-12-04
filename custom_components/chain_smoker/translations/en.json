@@ -44,10 +44,33 @@
   "options": {
     "step": {
       "init": {
+        "menu_options": {
+          "dashboard": "Lovelace dashboard",
+          "portal_account": "Portal account (Online recipes)"
+        }
+      },
+      "dashboard": {
         "data": {
-          "create_dashboard": "Create a sidebar dashboard for this controller on setup"
+          "create_dashboard": "Create a CS-controller-name sidebar dashboard on setup (url /cs-id)"
+        }
+      },
+      "portal_account": {
+        "title": "Online portal account",
+        "description": "Sign in with the same email and password as the Chain Smoker phone app. The portal session is stored in Home Assistant (password is not). Signed in: {signed_in}. Account: {email}.",
+        "data": {
+          "portal_email": "Email",
+          "portal_password": "Password",
+          "portal_url": "Portal URL",
+          "portal_sign_out": "Sign out of portal"
         }
       }
+    },
+    "error": {
+      "missing_credentials": "Enter email and password.",
+      "invalid_auth": "Invalid email or password.",
+      "needs_verification": "Confirm your email on the portal, then try again.",
+      "cannot_reach": "Could not reach the portal.",
+      "portal_error": "Portal sign-in failed."
     }
   },
   "entity": {
@@ -83,38 +106,6 @@
       "auger": { "name": "Auger" },
       "fan": { "name": "Fan" },
       "hotrod": { "name": "Hotrod" }
-    }
-  },
-  "options": {
-    "step": {
-      "init": {
-        "menu_options": {
-          "dashboard": "Lovelace dashboard",
-          "portal_account": "Portal account (Online recipes)"
-        }
-      },
-      "dashboard": {
-        "data": {
-          "create_dashboard": "Create CS-<controller name> sidebar dashboard on setup (url /cs-<id>)"
-        }
-      },
-      "portal_account": {
-        "title": "Online portal account",
-        "description": "Sign in with the same email and password as the Chain Smoker phone app. The portal session is stored in Home Assistant (password is not). Signed in: {signed_in}. Account: {email}.",
-        "data": {
-          "portal_email": "Email",
-          "portal_password": "Password",
-          "portal_url": "Portal URL",
-          "portal_sign_out": "Sign out of portal"
-        }
-      }
-    },
-    "error": {
-      "missing_credentials": "Enter email and password.",
-      "invalid_auth": "Invalid email or password.",
-      "needs_verification": "Confirm your email on the portal, then try again.",
-      "cannot_reach": "Could not reach the portal.",
-      "portal_error": "Portal sign-in failed."
     }
   }
 }

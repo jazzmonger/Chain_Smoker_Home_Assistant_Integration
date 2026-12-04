@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import re
 import logging
 from dataclasses import dataclass
 from typing import Any
@@ -175,3 +176,85 @@ async def async_portal_fetch_recipes(
         if isinstance(item, dict) and str(item.get("id") or "").strip()
     ]
     return PortalFetchResult(ok=True, recipes=rows)
+
+# Hardware revisions the 1-Pot catalog serves: 0.0.1b, 0.0.1beta_1, ...
+_FIRMWARE_HW_RE = re.compile(r"^\d+\.\d+\.\d+(?:[a-z]|beta_\d+)?$", re.IGNORECASE)
+_FIRMWARE_UA = "ChainSmoker-HA/2.5.9"
+
+
+def normalize_firmware_hw_revision(value: str | None) -> str | None:
+    """Return a catalog path segment, or None when the value is not a revision."""
+    raw = (value or "").strip()
+    if not raw or not _FIRMWARE_HW_RE.fullmatch(raw):
+        return None
+    return raw.lower()
+
+
+def firmware_latest_url(
+    hw_revision: str,
+    *,
+    portal_url: str | None = None,
+    cache_bust: bool = False,
+) -> str:
+    base = (portal_url or DEFAULT_PORTAL_URL).rstrip("/")
+    url = f"{base}/api/firmware/{hw_revision}/latest.json"
+    if cache_bust:
+        url = f"{url}?_t=1"
+    return url
+
+
+@dataclass(slots=True)
+class PortalFirmwareResult:
+    ok: bool
+    catalog: dict[str, Any] | None = None
+    error: str | None = None
+    status: int | None = None
+
+
+async def async_portal_fetch_firmware_latest(
+    hass: HomeAssistant,
+    *,
+    hw_revision: str,
+    portal_url: str | None = None,
+    cache_bust: bool = False,
+) -> PortalFirmwareResult:
+    """Public firmware catalog for one board revision. No portal login."""
+    hw = normalize_firmware_hw_revision(hw_revision)
+    if hw is None:
+        return PortalFirmwareResult(ok=False, error="Unknown hardware revision")
+    url = firmware_latest_url(hw, portal_url=portal_url, cache_bust=cache_bust)
+    if cache_bust:
+        # Unique query so a mid-session publish is not served from a cached body.
+        import time
+
+        url = firmware_latest_url(hw, portal_url=portal_url, cache_bust=False)
+        url = f"{url}?_={int(time.time() * 1000)}"
+    session = async_get_clientsession(hass)
+    try:
+        async with session.get(
+            url,
+            headers={"User-Agent": _FIRMWARE_UA, "Accept": "application/json"},
+            timeout=PORTAL_REQUEST_TIMEOUT_S,
+        ) as resp:
+            text = await resp.text()
+            if resp.status == 404:
+                return PortalFirmwareResult(
+                    ok=False, status=404, error="No published release for this hardware"
+                )
+            if resp.status != 200:
+                return PortalFirmwareResult(
+                    ok=False,
+                    status=resp.status,
+                    error="Could not load the firmware catalog",
+                )
+            data = json.loads(text)
+    except TimeoutError:
+        return PortalFirmwareResult(ok=False, error="Portal request timed out")
+    except (json.JSONDecodeError, TypeError, ValueError):
+        return PortalFirmwareResult(ok=False, error="Invalid firmware catalog")
+    except OSError as err:
+        _LOGGER.debug("firmware catalog unreachable: %s", err)
+        return PortalFirmwareResult(ok=False, error="Portal is unreachable")
+    if not isinstance(data, dict):
+        return PortalFirmwareResult(ok=False, error="Invalid firmware catalog")
+    return PortalFirmwareResult(ok=True, catalog=data, status=200)
