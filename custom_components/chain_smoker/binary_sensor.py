@@ -14,6 +14,7 @@ from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from .const import DOMAIN
 from .coordinator import ChainSmokerCoordinator
 from .entity import ChainSmokerEntity, apply_chain_smoker_entity_id
+from .portal_entities import PortalConnectedBinarySensor
 
 BINARY_SENSORS: tuple[BinarySensorEntityDescription, ...] = (
     BinarySensorEntityDescription(
@@ -60,6 +61,7 @@ async def async_setup_entry(
         ChainSmokerBinarySensorEntity(coordinator, description)
         for description in BINARY_SENSORS
     ]
+    entities.append(PortalConnectedBinarySensor(coordinator))
     for entity in entities:
         apply_chain_smoker_entity_id(entity, "binary_sensor")
     async_add_entities(entities)

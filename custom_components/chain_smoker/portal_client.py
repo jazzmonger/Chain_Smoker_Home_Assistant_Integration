@@ -258,3 +258,157 @@ async def async_portal_fetch_firmware_latest(
     if not isinstance(data, dict):
         return PortalFirmwareResult(ok=False, error="Invalid firmware catalog")
     return PortalFirmwareResult(ok=True, catalog=data, status=200)
+
+
+@dataclass(slots=True)
+class PortalAllTempsResult:
+    ok: bool
+    payload: dict[str, Any] | None = None
+    signed_out: bool = False
+    error: str | None = None
+
+
+async def async_portal_fetch_all_temps(
+    hass: HomeAssistant,
+    *,
+    portal_url: str,
+    portal_session: str,
+    device_id: str,
+    refresh: bool = False,
+) -> PortalAllTempsResult:
+    """Read-only GET /meat-probes/all-temps.json for the HA panel Temps picker.
+
+    The browser cannot call the portal (CORS, no session in the iframe), so the
+    panel asks HA and HA calls the portal with the saved portal session.
+    """
+    if not portal_session:
+        return PortalAllTempsResult(ok=False, signed_out=True, error="Portal is signed out")
+    params: dict[str, str] = {}
+    if device_id:
+        params["device"] = device_id
+    if refresh:
+        params["refresh"] = "1"
+    url = f"{portal_url.rstrip('/')}/meat-probes/all-temps.json"
+    session = async_get_clientsession(hass)
+    headers = {"Authorization": f"Bearer {portal_session}"}
+    try:
+        async with session.get(
+            url, params=params, headers=headers, timeout=PORTAL_REQUEST_TIMEOUT_S
+        ) as resp:
+            if resp.status in (401, 403):
+                return PortalAllTempsResult(
+                    ok=False, signed_out=True, error="Portal is signed out"
+                )
+            if resp.status != 200:
+                return PortalAllTempsResult(
+                    ok=False, error="Could not load probes from the portal"
+                )
+            data = json.loads(await resp.text())
+    except TimeoutError:
+        return PortalAllTempsResult(ok=False, error="Portal request timed out")
+    except (json.JSONDecodeError, TypeError, ValueError):
+        return PortalAllTempsResult(ok=False, error="Invalid portal response")
+    except OSError as err:
+        _LOGGER.debug("portal all-temps unreachable: %s", err)
+        return PortalAllTempsResult(ok=False, error="Portal is unreachable")
+    if not isinstance(data, dict):
+        return PortalAllTempsResult(ok=False, error="Invalid portal response")
+    return PortalAllTempsResult(ok=True, payload=data)
+
+
+@dataclass(slots=True)
+class PortalRecipeWriteResult:
+    ok: bool
+    recipe: dict[str, Any] | None = None
+    signed_out: bool = False
+    message: str | None = None
+    step: int | None = None
+    field: str | None = None
+    unreachable: bool = False
+
+
+_RECIPE_ID_RE = re.compile(r"^[A-Za-z0-9_-]{1,64}$")
+
+
+def valid_portal_recipe_id(recipe_id: str) -> bool:
+    return bool(_RECIPE_ID_RE.match(recipe_id or ""))
+
+
+def _write_failure(status: int, text: str, fallback: str) -> PortalRecipeWriteResult:
+    """Same reading of the portal's 4xx body as the phone app."""
+    try:
+        decoded = json.loads(text)
+    except (json.JSONDecodeError, TypeError, ValueError):
+        decoded = None
+    if isinstance(decoded, dict):
+        detail = decoded.get("detail")
+        if isinstance(detail, str) and detail.strip():
+            return PortalRecipeWriteResult(ok=False, message=detail.strip())
+        if isinstance(detail, dict):
+            message = str(detail.get("message") or "").strip() or fallback
+            step = detail.get("step")
+            field = str(detail.get("field") or "").strip() or None
+            return PortalRecipeWriteResult(
+                ok=False,
+                message=message,
+                step=step if isinstance(step, int) else None,
+                field=field,
+            )
+    return PortalRecipeWriteResult(ok=False, message=fallback)
+
+
+async def async_portal_write_recipe(
+    hass: HomeAssistant,
+    *,
+    portal_url: str,
+    portal_session: str,
+    method: str,
+    path: str,
+    body: dict[str, Any] | None = None,
+    fallback: str = "Could not save the recipe.",
+) -> PortalRecipeWriteResult:
+    """POST/PATCH/DELETE one recipe on the portal with the saved HA session."""
+    if not portal_session:
+        return PortalRecipeWriteResult(
+            ok=False,
+            signed_out=True,
+            message="Sign in to the Online portal in the Chain Smoker integration.",
+        )
+    url = f"{portal_url.rstrip('/')}{path}"
+    session = async_get_clientsession(hass)
+    headers = {"Authorization": f"Bearer {portal_session}"}
+    try:
+        async with session.request(
+            method,
+            url,
+            json=body,
+            headers=headers,
+            timeout=PORTAL_REQUEST_TIMEOUT_S,
+        ) as resp:
+            text = await resp.text()
+            if resp.status == 401:
+                return PortalRecipeWriteResult(
+                    ok=False,
+                    signed_out=True,
+                    message="Portal session expired. Sign in again.",
+                )
+            if not 200 <= resp.status < 300:
+                return _write_failure(resp.status, text, fallback)
+    except TimeoutError:
+        return PortalRecipeWriteResult(
+            ok=False, message="Portal request timed out", unreachable=True
+        )
+    except OSError as err:
+        _LOGGER.debug("portal recipe write unreachable: %s", err)
+        return PortalRecipeWriteResult(
+            ok=False, message="Portal is unreachable", unreachable=True
+        )
+    if method == "DELETE":
+        return PortalRecipeWriteResult(ok=True)
+    try:
+        decoded = json.loads(text)
+    except (json.JSONDecodeError, TypeError, ValueError):
+        return PortalRecipeWriteResult(ok=False, message="Invalid portal response")
+    if not isinstance(decoded, dict):
+        return PortalRecipeWriteResult(ok=False, message="Invalid portal response")
+    return PortalRecipeWriteResult(ok=True, recipe=decoded)

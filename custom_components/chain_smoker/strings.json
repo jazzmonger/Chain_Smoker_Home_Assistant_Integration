@@ -83,7 +83,9 @@
       "pellet_distance": { "name": "Pellet distance" },
       "auger_on_seconds": { "name": "Auger on interval" },
       "auger_off_seconds": { "name": "Auger off interval" },
-      "wifi_ip": { "name": "Wi-Fi IP" }
+      "wifi_ip": { "name": "Wi-Fi IP" },
+      "portal_account": { "name": "Portal account" },
+      "portal_last_sync": { "name": "Last portal sync" }
     },
     "binary_sensor": {
       "lighting": { "name": "Lighting" },
@@ -92,7 +94,8 @@
       "prime_active": { "name": "Prime active" },
       "wifi_connected": { "name": "Wi-Fi connected" },
       "ble_paired": { "name": "Phone paired" },
-      "cloud_mqtt": { "name": "Cloud MQTT linked" }
+      "cloud_mqtt": { "name": "Cloud MQTT linked" },
+      "portal_connected": { "name": "Portal connected" }
     },
     "number": {
       "smoker_set_temperature": { "name": "Smoker set temperature" }

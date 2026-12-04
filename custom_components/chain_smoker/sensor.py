@@ -16,6 +16,7 @@ from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from .const import DOMAIN
 from .coordinator import ChainSmokerCoordinator
 from .entity import ChainSmokerEntity, apply_chain_smoker_entity_id
+from .portal_entities import PortalAccountSensor, PortalLastSyncSensor
 
 SENSORS: tuple[SensorEntityDescription, ...] = (
     SensorEntityDescription(
@@ -79,6 +80,7 @@ async def async_setup_entry(
 ) -> None:
     coordinator: ChainSmokerCoordinator = hass.data[DOMAIN][entry.entry_id]
     entities = [ChainSmokerSensorEntity(coordinator, description) for description in SENSORS]
+    entities.extend([PortalAccountSensor(coordinator), PortalLastSyncSensor(coordinator)])
     for entity in entities:
         apply_chain_smoker_entity_id(entity, "sensor")
     async_add_entities(entities)

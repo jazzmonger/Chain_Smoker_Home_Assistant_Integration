@@ -19,6 +19,7 @@ from .const import (
     PORTAL_RECIPES_REFRESH_INTERVAL_S,
 )
 from .portal_account_store import async_get_portal_account_store
+from .portal_status import get_portal_status
 from .portal_client import async_portal_fetch_recipes, portal_document_for_deploy
 
 _LOGGER = logging.getLogger(__name__)
@@ -117,8 +118,10 @@ class PortalRecipesManager:
         self._last_fetch_monotonic = now
         assert self._cache is not None
 
+        status = get_portal_status(self.hass)
         if result.signed_out:
             await account.async_clear()
+            status.mark_signed_out()
             self._cache["recipes"] = []
             self._cache["last_error"] = "Portal session expired — sign in again."
             self._cache["portal_unreachable"] = False
@@ -126,6 +129,7 @@ class PortalRecipesManager:
             return
 
         if result.ok:
+            status.mark_ok()
             self._cache["recipes"] = result.recipes
             self._cache["last_error"] = None
             self._cache["portal_unreachable"] = False
@@ -135,6 +139,8 @@ class PortalRecipesManager:
             await async_strip_demo_recipes(self.hass)
             return
 
+        if result.error == "Portal is unreachable":
+            status.mark_unreachable(result.error)
         self._cache["last_error"] = result.error
         self._cache["portal_unreachable"] = result.error == "Portal is unreachable"
         await self._store.async_save(self._cache)

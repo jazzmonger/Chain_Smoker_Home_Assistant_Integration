@@ -17,7 +17,14 @@ from .coordinator import ChainSmokerCoordinator
 from .alerts import async_list_notify_targets
 from .alerts_store import async_get_alerts_store
 from .integration_about import async_integration_about
-from .portal_client import async_portal_fetch_firmware_latest
+from .portal_account_store import async_get_portal_account_store
+from .portal_client import (
+    async_portal_fetch_all_temps,
+    async_portal_fetch_firmware_latest,
+    async_portal_write_recipe,
+    valid_portal_recipe_id,
+)
+from .portal_status import get_portal_status
 from .portal_recipes import async_get_portal_recipes_manager
 from .recipes_store import async_get_recipes_store, catalog_payload
 
@@ -455,6 +462,175 @@ def async_setup(hass: HomeAssistant) -> None:
 
     @websocket_api.websocket_command(
         {
+            vol.Required("type"): "chain_smoker/all_temps",
+            vol.Optional("entry_id"): str,
+            vol.Optional("refresh", default=False): bool,
+        }
+    )
+    @websocket_api.async_response
+    async def ws_all_temps(
+        hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict
+    ) -> None:
+        """Read-only portal All Temps (integration probes) for the Temps picker."""
+        device_id = ""
+        entry_id = msg.get("entry_id")
+        if entry_id:
+            entry = hass.config_entries.async_get_entry(str(entry_id))
+            if entry is None or entry.domain != DOMAIN:
+                connection.send_error(msg["id"], "not_found", "Unknown grill")
+                return
+            device_id = str(entry.unique_id or "")
+        account = await async_get_portal_account_store(hass)
+        portal_url, _email, session = account.get_session()
+        result = await async_portal_fetch_all_temps(
+            hass,
+            portal_url=portal_url,
+            portal_session=session,
+            device_id=device_id,
+            refresh=bool(msg.get("refresh")),
+        )
+        status = get_portal_status(hass)
+        if result.ok:
+            status.mark_ok()
+        elif result.signed_out and session:
+            status.mark_signed_out()
+        if not result.ok or result.payload is None:
+            connection.send_error(
+                msg["id"],
+                "signed_out" if result.signed_out else "portal_error",
+                result.error or "Could not load probes",
+            )
+            return
+        payload = dict(result.payload)
+        if device_id and not payload.get("device_id"):
+            payload["device_id"] = device_id
+        connection.send_result(msg["id"], {"payload": payload})
+
+
+    @websocket_api.websocket_command({vol.Required("type"): "chain_smoker/portal_status"})
+    @websocket_api.async_response
+    async def ws_portal_status(
+        hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict
+    ) -> None:
+        """Is the HA integration signed in to the Online portal? No secrets."""
+        await async_get_portal_account_store(hass)
+        connection.send_result(msg["id"], get_portal_status(hass).snapshot())
+
+    async def _portal_recipe_write(
+        hass: HomeAssistant,
+        connection: websocket_api.ActiveConnection,
+        msg: dict,
+        *,
+        method: str,
+        path: str,
+        body: dict | None,
+        fallback: str,
+    ) -> None:
+        account = await async_get_portal_account_store(hass)
+        portal_url, _email, session = account.get_session()
+        result = await async_portal_write_recipe(
+            hass,
+            portal_url=portal_url,
+            portal_session=session,
+            method=method,
+            path=path,
+            body=body,
+            fallback=fallback,
+        )
+        status = get_portal_status(hass)
+        if result.ok:
+            status.mark_ok()
+            mgr = await async_get_portal_recipes_manager(hass)
+            await mgr.async_refresh(force=True)
+        elif result.signed_out and session:
+            status.mark_signed_out()
+        elif result.unreachable:
+            status.mark_unreachable(result.message)
+        connection.send_result(
+            msg["id"],
+            {
+                "ok": result.ok,
+                "recipe": result.recipe,
+                "signed_out": result.signed_out,
+                "message": result.message,
+                "step": result.step,
+                "field": result.field,
+            },
+        )
+
+    @websocket_api.websocket_command(
+        {
+            vol.Required("type"): "chain_smoker/portal_recipe_save",
+            vol.Required("name"): vol.All(str, vol.Length(min=1, max=128)),
+            vol.Required("steps"): vol.All([dict], vol.Length(min=1, max=48)),
+            vol.Optional("recipe_id"): str,
+        }
+    )
+    @websocket_api.async_response
+    async def ws_portal_recipe_save(
+        hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict
+    ) -> None:
+        """Create or replace one recipe on the Online portal (requested write)."""
+        recipe_id = msg.get("recipe_id")
+        body = {"name": msg["name"], "steps": msg["steps"]}
+        if len(json.dumps(body).encode("utf-8")) > 65536:
+            connection.send_error(msg["id"], "invalid_format", "Recipe is too large")
+            return
+        if recipe_id:
+            if not valid_portal_recipe_id(recipe_id):
+                connection.send_error(msg["id"], "invalid_format", "Bad recipe id")
+                return
+            await _portal_recipe_write(
+                hass, connection, msg, method="PATCH",
+                path=f"/api/recipes/{recipe_id}", body=body,
+                fallback="Could not save the recipe.",
+            )
+            return
+        await _portal_recipe_write(
+            hass, connection, msg, method="POST", path="/api/recipes", body=body,
+            fallback="Could not save the recipe.",
+        )
+
+    @websocket_api.websocket_command(
+        {
+            vol.Required("type"): "chain_smoker/portal_recipe_duplicate",
+            vol.Required("recipe_id"): str,
+        }
+    )
+    @websocket_api.async_response
+    async def ws_portal_recipe_duplicate(
+        hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict
+    ) -> None:
+        if not valid_portal_recipe_id(msg["recipe_id"]):
+            connection.send_error(msg["id"], "invalid_format", "Bad recipe id")
+            return
+        await _portal_recipe_write(
+            hass, connection, msg, method="POST",
+            path=f"/api/recipes/{msg['recipe_id']}/duplicate", body={},
+            fallback="Could not duplicate the recipe.",
+        )
+
+    @websocket_api.websocket_command(
+        {
+            vol.Required("type"): "chain_smoker/portal_recipe_delete",
+            vol.Required("recipe_id"): str,
+        }
+    )
+    @websocket_api.async_response
+    async def ws_portal_recipe_delete(
+        hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict
+    ) -> None:
+        if not valid_portal_recipe_id(msg["recipe_id"]):
+            connection.send_error(msg["id"], "invalid_format", "Bad recipe id")
+            return
+        await _portal_recipe_write(
+            hass, connection, msg, method="DELETE",
+            path=f"/api/recipes/{msg['recipe_id']}", body=None,
+            fallback="Could not delete the recipe.",
+        )
+
+    @websocket_api.websocket_command(
+        {
             vol.Required("type"): "chain_smoker/integration_about",
             vol.Optional("refresh", default=False): bool,
         }
@@ -475,3 +651,8 @@ def async_setup(hass: HomeAssistant) -> None:
     websocket_api.async_register_command(hass, ws_alert_ack)
     websocket_api.async_register_command(hass, ws_firmware_latest)
     websocket_api.async_register_command(hass, ws_integration_about)
+    websocket_api.async_register_command(hass, ws_all_temps)
+    websocket_api.async_register_command(hass, ws_portal_status)
+    websocket_api.async_register_command(hass, ws_portal_recipe_save)
+    websocket_api.async_register_command(hass, ws_portal_recipe_duplicate)
+    websocket_api.async_register_command(hass, ws_portal_recipe_delete)

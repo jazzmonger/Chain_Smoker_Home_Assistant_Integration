@@ -17,6 +17,7 @@ class PortalAccountStore:
     """Signed portal session shared by all Chain Smoker config entries."""
 
     def __init__(self, hass: HomeAssistant) -> None:
+        self._hass = hass
         self._store = Store(hass, STORAGE_VERSION, STORAGE_KEY)
         self._data: dict[str, Any] | None = None
 
@@ -60,12 +61,18 @@ class PortalAccountStore:
         self._data["portal_url"] = (portal_url or DEFAULT_PORTAL_URL).rstrip("/")
         self._data["portal_session"] = portal_session.strip()
         await self._store.async_save(self._data)
+        from .portal_status import get_portal_status
+
+        get_portal_status(self._hass).mark_ok()
 
     async def async_clear(self) -> None:
         assert self._data is not None
         self._data["email"] = ""
         self._data["portal_session"] = ""
         await self._store.async_save(self._data)
+        from .portal_status import get_portal_status
+
+        get_portal_status(self._hass).mark_signed_out("Signed out of the portal")
 
 
 async def async_get_portal_account_store(hass: HomeAssistant) -> PortalAccountStore:
