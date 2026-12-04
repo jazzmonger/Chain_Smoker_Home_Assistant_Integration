@@ -139,10 +139,18 @@ def async_cleanup_leftover_devices(hass: HomeAssistant, entry: ConfigEntry) -> N
 async def async_remove_config_entry_device(
     hass: HomeAssistant, entry: ConfigEntry, device: DeviceEntry
 ) -> bool:
-    """Allow UI removal of empty / stale devices, not the live grill."""
+    """Allow the UI to remove any grill device.
+
+    Each grill is its own config entry. Returning True lets Home Assistant
+    drop the device; if this is that entry's live grill we also remove the
+    config entry so the coordinator cannot recreate it on the next refresh.
+
+    A live grill on the LAN may show up again through zeroconf discovery or
+    a manual add. A stale or offline grill stays gone.
+    """
     if is_live_grill_device(device, entry):
-        return False
-    ent_reg = er.async_get(hass)
-    if _entities_on_device(ent_reg, device.id):
-        return False
+        hass.async_create_task(
+            hass.config_entries.async_remove(entry.entry_id),
+            name=f"chain_smoker_remove_entry_{entry.entry_id}",
+        )
     return True
