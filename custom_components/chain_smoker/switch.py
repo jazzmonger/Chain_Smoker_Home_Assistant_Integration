@@ -7,6 +7,7 @@ from typing import Any
 from homeassistant.components.switch import SwitchEntity, SwitchEntityDescription
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
+from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
 from .const import DOMAIN
@@ -74,9 +75,25 @@ async def async_setup_entry(
         ChainSmokerSwitchEntity(coordinator, key, translation_key, field)
         for key, translation_key, field in SWITCHES
     ]
+    entities.append(FirepotSensorSwitch(coordinator))
     for entity in entities:
         apply_chain_smoker_entity_id(entity, "switch")
     async_add_entities(entities)
+    _drop_retired_firepot_binary_sensor(hass, coordinator)
+
+
+def _drop_retired_firepot_binary_sensor(
+    hass: HomeAssistant, coordinator: ChainSmokerCoordinator
+) -> None:
+    """2.5.16 shipped a read-only binary sensor; the switch replaces it."""
+    entry = coordinator.config_entry
+    device_id = entry.unique_id or coordinator.device_id or entry.entry_id
+    registry = er.async_get(hass)
+    entity_id = registry.async_get_entity_id(
+        "binary_sensor", DOMAIN, f"{device_id}_firepot_sensor"
+    )
+    if entity_id:
+        registry.async_remove(entity_id)
 
 
 class ChainSmokerSwitchEntity(ChainSmokerEntity, SwitchEntity):
@@ -129,3 +146,47 @@ class ChainSmokerSwitchEntity(ChainSmokerEntity, SwitchEntity):
             await self.coordinator.async_send(build_command(go=False))
             return
         await self.coordinator.async_send(build_command(**{self._command_field: False}))
+
+
+class FirepotSensorSwitch(ChainSmokerEntity, SwitchEntity):
+    """Fire pot thermocouple on/off, as the phone app's firepot_tc setting.
+
+    The state is only what the grill reports (``firepot_tc``). Turning it on or
+    off sends the setting; the switch changes when the grill echoes it back.
+    Available whenever the grill reports the flag or a fire pot temperature,
+    since either means a sensor is present.
+    """
+
+    def __init__(self, coordinator: ChainSmokerCoordinator) -> None:
+        super().__init__(
+            coordinator,
+            SwitchEntityDescription(
+                key="firepot_sensor",
+                translation_key="firepot_sensor",
+            ),
+        )
+
+    @property
+    def available(self) -> bool:
+        if not self.coordinator.link_ok:
+            return False
+        return firepot_sensor_present(self.coordinator.data)
+
+    @property
+    def is_on(self) -> bool | None:
+        value = self.coordinator.data.get("firepot_tc")
+        return None if value is None else bool(value)
+
+    async def async_turn_on(self, **kwargs) -> None:
+        await self.coordinator.async_send({"firepot_tc": True})
+
+    async def async_turn_off(self, **kwargs) -> None:
+        await self.coordinator.async_send({"firepot_tc": False})
+
+
+def firepot_sensor_present(data: dict[str, Any]) -> bool:
+    """The grill reports the enable flag or a fire pot temperature."""
+    if data.get("firepot_tc") is not None:
+        return True
+    value = data.get("firepot_f")
+    return isinstance(value, (int, float)) and not isinstance(value, bool)

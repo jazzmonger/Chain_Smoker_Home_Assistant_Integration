@@ -179,6 +179,7 @@ def async_setup(hass: HomeAssistant) -> None:
         if err:
             connection.send_error(msg["id"], "invalid_format", err)
             return
+        _LOGGER.debug("send_cmd %s keys=%s", entry_id, sorted(payload))
         try:
             await coordinator.mqtt.publish_command(payload)
         except Exception as err:  # noqa: BLE001

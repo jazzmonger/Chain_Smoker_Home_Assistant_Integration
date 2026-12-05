@@ -26,10 +26,19 @@ def _read_panel_build_id(panel_dir: Path) -> str:
         return ""
 
 
+def _sidebar_panel_registered(hass: HomeAssistant, url_path: str) -> bool:
+    """True when the frontend has a panel at url_path (removal of a missing one warns)."""
+    panels = hass.data.get(getattr(frontend, "DATA_PANELS", "frontend_panels"))
+    return isinstance(panels, dict) and url_path in panels
+
+
 def _remove_tuning_sidebar_panel(hass: HomeAssistant) -> None:
     """Drop the retired Chain Smoker Tuning sidebar entry if it is still registered."""
     store = hass.data.setdefault(DOMAIN, {})
     had = store.get("tuning_panel_registered")
+    if not _sidebar_panel_registered(hass, PANEL_TUNING_FRONTEND_PATH):
+        store["tuning_panel_registered"] = False
+        return
     try:
         frontend.async_remove_panel(hass, PANEL_TUNING_FRONTEND_PATH)
         if had:

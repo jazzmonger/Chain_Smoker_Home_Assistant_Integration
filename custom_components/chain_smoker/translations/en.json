@@ -76,7 +76,7 @@
   "entity": {
     "sensor": {
       "chamber_temperature": { "name": "Chamber temperature" },
-      "firepot_temperature": { "name": "Firepot temperature" },
+      "firepot_temperature": { "name": "Fire pot temperature" },
       "status_message": { "name": "Status" },
       "phase": { "name": "Cook phase" },
       "pellet_level": { "name": "Pellet level" },
@@ -84,6 +84,12 @@
       "auger_on_seconds": { "name": "Auger on interval" },
       "auger_off_seconds": { "name": "Auger off interval" },
       "wifi_ip": { "name": "Wi-Fi IP" },
+      "wifi_signal": { "name": "Wi-Fi signal" },
+      "recipe_status": { "name": "Recipe status" },
+      "meat_probe_1": { "name": "Meat probe 1" },
+      "meat_probe_2": { "name": "Meat probe 2" },
+      "meat_probe_3": { "name": "Meat probe 3" },
+      "meat_probe_4": { "name": "Meat probe 4" },
       "portal_account": { "name": "Portal account" },
       "portal_last_sync": { "name": "Last portal sync" }
     },
@@ -108,7 +114,8 @@
       "system_on_off": { "name": "System on/off" },
       "auger": { "name": "Auger" },
       "fan": { "name": "Fan" },
-      "hotrod": { "name": "Hotrod" }
+      "hotrod": { "name": "Hotrod" },
+      "firepot_sensor": { "name": "Fire pot sensor" }
     }
   }
 }

@@ -20,7 +20,7 @@ GITHUB_LATEST_URL = (
     "Chain_Smoker_Home_Assistant_Integration/releases/latest"
 )
 GITHUB_CACHE_S = 15 * 60
-GITHUB_UA = "ChainSmoker-HA/2.5.15"
+GITHUB_UA = "ChainSmoker-HA/2.5.18"
 FALLBACK_UPDATE_PATH = "/config/integrations/integration/chain_smoker"
 _CACHE_KEY = "_integration_about_github"
 
@@ -167,7 +167,12 @@ def about_payload(
 async def async_integration_about(
     hass: HomeAssistant, *, refresh: bool = False
 ) -> dict[str, Any]:
-    installed = read_installed_version()
+    config_dir = Path(hass.config.config_dir)
+
+    def _read_files() -> tuple[str, str]:
+        # manifest.json and the marketplace .storage files: blocking reads.
+        return read_installed_version(), resolve_update_path(config_dir)
+
+    installed, path = await hass.async_add_executor_job(_read_files)
     latest = await async_github_latest_tag(hass, refresh=refresh)
-    path = resolve_update_path(Path(hass.config.config_dir))
     return about_payload(installed=installed, latest=latest, update_path=path)
