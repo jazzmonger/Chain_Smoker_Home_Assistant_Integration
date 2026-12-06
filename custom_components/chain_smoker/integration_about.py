@@ -20,7 +20,7 @@ GITHUB_LATEST_URL = (
     "Chain_Smoker_Home_Assistant_Integration/releases/latest"
 )
 GITHUB_CACHE_S = 15 * 60
-GITHUB_UA = "ChainSmoker-HA/2.5.18"
+GITHUB_UA = "ChainSmoker-HA/2.5.20"
 FALLBACK_UPDATE_PATH = "/config/integrations/integration/chain_smoker"
 _CACHE_KEY = "_integration_about_github"
 
