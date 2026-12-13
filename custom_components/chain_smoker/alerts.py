@@ -132,7 +132,6 @@ class ChainSmokerAlertEngine:
         self.coordinator = coordinator
         self._store = store
         self._dedupe = AlertDedupe()
-        self._temp = TempAlertLatch()
 
     @property
     def entry_id(self) -> str:
@@ -146,8 +145,6 @@ class ChainSmokerAlertEngine:
         alert = live.get("alert")
         if isinstance(alert, dict):
             self._present(alert, source="live")
-        if self.prefs().get("temperature"):
-            self._evaluate_temps(live)
 
     @callback
     def handle_alert_topic(self, raw: dict[str, Any]) -> None:
@@ -198,41 +195,6 @@ class ChainSmokerAlertEngine:
             )
         except Exception:  # noqa: BLE001
             _LOGGER.exception("Notify failed for %s", entity_id)
-
-    def _evaluate_temps(self, live: dict[str, Any]) -> None:
-        targets = live.get("temps_alert_f")
-        alerts_on = live.get("temps_alerts")
-        if not isinstance(targets, dict) or not isinstance(alerts_on, list):
-            return
-        temps = live.get("temps_f")
-        if not isinstance(temps, list):
-            return
-        for idx, raw_target in targets.items():
-            key = str(idx)
-            try:
-                slot = int(key)
-            except ValueError:
-                continue
-            if slot < 0 or slot >= len(alerts_on) or not alerts_on[slot]:
-                continue
-            target = float(raw_target)
-            if slot >= len(temps):
-                continue
-            try:
-                live_f = float(temps[slot])
-            except (TypeError, ValueError):
-                continue
-            if not self._temp.evaluate(key, live_f, target):
-                continue
-            event_id = f"temp-{key}-{int(round(target))}-{int(time.time() * 1000)}"
-            self._present(
-                {
-                    "id": event_id,
-                    "kind": "temp",
-                    "message": f"Probe {slot + 1} reached {target:.0f} F",
-                },
-                source="live",
-            )
 
 
 def async_list_notify_targets(hass: HomeAssistant) -> list[dict[str, str]]:
