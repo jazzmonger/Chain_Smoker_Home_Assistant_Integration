@@ -6,11 +6,11 @@
   "cards": [
    {
     "type": "markdown",
-    "content": "{% if is_state('input_select.chain_smoker_ce9d64_dashboard_theme','Modern') %}#### <font color='#FFD54F'>JEFF’S TRAEGER · CS-CE9D64</font>\n## {{ states('sensor.chain_smoker_ce9d64_status_message') }}\n{% if is_state('binary_sensor.chain_smoker_ce9d64_wifi_connected','on') %}<font color='#7BD88F'>●</font> Online{% else %}<font color='#EF5350'>●</font> Offline{% endif %} &nbsp;·&nbsp; Mode **{{ states('select.chain_smoker_ce9d64_cook_mode') }}** &nbsp;·&nbsp; Phase **{{ states('sensor.chain_smoker_ce9d64_phase') }}** &nbsp;·&nbsp; **{{ states('select.chain_smoker_ce9d64_p_select') }}**{% else %}## Jeff’s Traeger\n\nCook control (phone **Control** tab layout).{% endif %}",
+    "content": "{% if is_state('select.chain_smoker_ce9d64_dashboard_theme','Modern') %}#### <font color='#FFD54F'>JEFF’S TRAEGER · CS-CE9D64</font>\n## {{ states('sensor.chain_smoker_ce9d64_status_message') }}\n{% if is_state('binary_sensor.chain_smoker_ce9d64_wifi_connected','on') %}<font color='#7BD88F'>●</font> Online{% else %}<font color='#EF5350'>●</font> Offline{% endif %} &nbsp;·&nbsp; Mode **{{ states('select.chain_smoker_ce9d64_cook_mode') }}** &nbsp;·&nbsp; Phase **{{ states('sensor.chain_smoker_ce9d64_phase') }}** &nbsp;·&nbsp; **{{ states('select.chain_smoker_ce9d64_p_select') }}**{% else %}## Jeff’s Traeger\n\nCook control (phone **Control** tab layout).{% endif %}",
     "card_mod": {
      "style": {
-      ".": "{% if is_state('input_select.chain_smoker_ce9d64_dashboard_theme','Modern') %}ha-card { background: #121417 !important; border: 1px solid rgba(255,255,255,0.07) !important; border-radius: 16px !important; box-shadow: none !important; background: linear-gradient(135deg,#17191d 0%,#0f1012 100%) !important; border-color: rgba(255,213,79,0.22) !important; padding: 4px 6px; }{% endif %}",
-      "ha-markdown$": "{% if is_state('input_select.chain_smoker_ce9d64_dashboard_theme','Modern') %}h4 { margin: 2px 0 6px; font-size: 11px; letter-spacing: .2em; text-transform: uppercase; color: #FFD54F; font-weight: 600; } h2 { margin: 0 0 10px; font-size: 22px; font-weight: 400; line-height: 1.25; color: #F2F2F2; } p { margin: 0; font-size: 13px; color: rgba(255,255,255,0.62); } strong { color: #E8E8E8; font-weight: 600; }{% endif %}"
+      ".": "{% if is_state('select.chain_smoker_ce9d64_dashboard_theme','Modern') %}ha-card { background: #121417 !important; border: 1px solid rgba(255,255,255,0.07) !important; border-radius: 16px !important; box-shadow: none !important; background: linear-gradient(135deg,#17191d 0%,#0f1012 100%) !important; border-color: rgba(255,213,79,0.22) !important; padding: 4px 6px; }{% endif %}",
+      "ha-markdown$": "{% if is_state('select.chain_smoker_ce9d64_dashboard_theme','Modern') %}h4 { margin: 2px 0 6px; font-size: 11px; letter-spacing: .2em; text-transform: uppercase; color: #FFD54F; font-weight: 600; } h2 { margin: 0 0 10px; font-size: 22px; font-weight: 400; line-height: 1.25; color: #F2F2F2; } p { margin: 0; font-size: 13px; color: rgba(255,255,255,0.62); } strong { color: #E8E8E8; font-weight: 600; }{% endif %}"
      }
     }
    },
@@ -30,7 +30,7 @@
     "visibility": [
      {
       "condition": "state",
-      "entity": "input_select.chain_smoker_ce9d64_dashboard_theme",
+      "entity": "select.chain_smoker_ce9d64_dashboard_theme",
       "state": "Classic"
      }
     ]
@@ -47,7 +47,7 @@
     "visibility": [
      {
       "condition": "state",
-      "entity": "input_select.chain_smoker_ce9d64_dashboard_theme",
+      "entity": "select.chain_smoker_ce9d64_dashboard_theme",
       "state": "Classic"
      }
     ]
@@ -71,7 +71,7 @@
        }
       },
       "card_mod": {
-       "style": "{% if is_state('input_select.chain_smoker_ce9d64_dashboard_theme','Modern') %}ha-card { background: #121417 !important; border: 1px solid rgba(255,255,255,0.07) !important; border-radius: 16px !important; box-shadow: none !important; padding: 10px 0 !important; } {% if is_state('select.chain_smoker_ce9d64_cook_mode','Off') %}ha-card { border-color: #FFD54F !important; background: rgba(255,213,79,0.10) !important; } ha-state-icon, ha-icon { color: #FFD54F !important; } span { color: #FFD54F !important; }{% else %}ha-state-icon, ha-icon { color: rgba(255,255,255,0.55) !important; } span { color: rgba(255,255,255,0.75) !important; }{% endif %} span { font-size: 13px; letter-spacing: .08em; text-transform: uppercase; font-weight: 500; }{% endif %}"
+       "style": "{% if is_state('select.chain_smoker_ce9d64_dashboard_theme','Modern') %}ha-card { background: #121417 !important; border: 1px solid rgba(255,255,255,0.07) !important; border-radius: 16px !important; box-shadow: none !important; padding: 10px 0 !important; } {% if is_state('select.chain_smoker_ce9d64_cook_mode','Off') %}ha-card { border-color: #FFD54F !important; background: rgba(255,213,79,0.10) !important; } ha-state-icon, ha-icon { color: #FFD54F !important; } span { color: #FFD54F !important; }{% else %}ha-state-icon, ha-icon { color: rgba(255,255,255,0.55) !important; } span { color: rgba(255,255,255,0.75) !important; }{% endif %} span { font-size: 13px; letter-spacing: .08em; text-transform: uppercase; font-weight: 500; }{% endif %}"
       }
      },
      {
@@ -90,7 +90,7 @@
        }
       },
       "card_mod": {
-       "style": "{% if is_state('input_select.chain_smoker_ce9d64_dashboard_theme','Modern') %}ha-card { background: #121417 !important; border: 1px solid rgba(255,255,255,0.07) !important; border-radius: 16px !important; box-shadow: none !important; padding: 10px 0 !important; } {% if is_state('select.chain_smoker_ce9d64_cook_mode','Heat') %}ha-card { border-color: #FFD54F !important; background: rgba(255,213,79,0.10) !important; } ha-state-icon, ha-icon { color: #FFD54F !important; } span { color: #FFD54F !important; }{% else %}ha-state-icon, ha-icon { color: rgba(255,255,255,0.55) !important; } span { color: rgba(255,255,255,0.75) !important; }{% endif %} span { font-size: 13px; letter-spacing: .08em; text-transform: uppercase; font-weight: 500; }{% endif %}"
+       "style": "{% if is_state('select.chain_smoker_ce9d64_dashboard_theme','Modern') %}ha-card { background: #121417 !important; border: 1px solid rgba(255,255,255,0.07) !important; border-radius: 16px !important; box-shadow: none !important; padding: 10px 0 !important; } {% if is_state('select.chain_smoker_ce9d64_cook_mode','Heat') %}ha-card { border-color: #FFD54F !important; background: rgba(255,213,79,0.10) !important; } ha-state-icon, ha-icon { color: #FFD54F !important; } span { color: #FFD54F !important; }{% else %}ha-state-icon, ha-icon { color: rgba(255,255,255,0.55) !important; } span { color: rgba(255,255,255,0.75) !important; }{% endif %} span { font-size: 13px; letter-spacing: .08em; text-transform: uppercase; font-weight: 500; }{% endif %}"
       }
      },
      {
@@ -109,7 +109,7 @@
        }
       },
       "card_mod": {
-       "style": "{% if is_state('input_select.chain_smoker_ce9d64_dashboard_theme','Modern') %}ha-card { background: #121417 !important; border: 1px solid rgba(255,255,255,0.07) !important; border-radius: 16px !important; box-shadow: none !important; padding: 10px 0 !important; } {% if is_state('select.chain_smoker_ce9d64_cook_mode','Smoke') %}ha-card { border-color: #FFD54F !important; background: rgba(255,213,79,0.10) !important; } ha-state-icon, ha-icon { color: #FFD54F !important; } span { color: #FFD54F !important; }{% else %}ha-state-icon, ha-icon { color: rgba(255,255,255,0.55) !important; } span { color: rgba(255,255,255,0.75) !important; }{% endif %} span { font-size: 13px; letter-spacing: .08em; text-transform: uppercase; font-weight: 500; }{% endif %}"
+       "style": "{% if is_state('select.chain_smoker_ce9d64_dashboard_theme','Modern') %}ha-card { background: #121417 !important; border: 1px solid rgba(255,255,255,0.07) !important; border-radius: 16px !important; box-shadow: none !important; padding: 10px 0 !important; } {% if is_state('select.chain_smoker_ce9d64_cook_mode','Smoke') %}ha-card { border-color: #FFD54F !important; background: rgba(255,213,79,0.10) !important; } ha-state-icon, ha-icon { color: #FFD54F !important; } span { color: #FFD54F !important; }{% else %}ha-state-icon, ha-icon { color: rgba(255,255,255,0.55) !important; } span { color: rgba(255,255,255,0.75) !important; }{% endif %} span { font-size: 13px; letter-spacing: .08em; text-transform: uppercase; font-weight: 500; }{% endif %}"
       }
      }
     ]
@@ -157,7 +157,7 @@
      "number.chain_smoker_ce9d64_smoker_set_temperature"
     ],
     "card_mod": {
-     "style": "{% if is_state('input_select.chain_smoker_ce9d64_dashboard_theme','Modern') %}ha-card { background: #121417 !important; border: 1px solid rgba(255,255,255,0.07) !important; border-radius: 16px !important; box-shadow: none !important; } {% endif %}"
+     "style": "{% if is_state('select.chain_smoker_ce9d64_dashboard_theme','Modern') %}ha-card { background: #121417 !important; border: 1px solid rgba(255,255,255,0.07) !important; border-radius: 16px !important; box-shadow: none !important; } {% endif %}"
     }
    },
    {
@@ -170,19 +170,14 @@
       "show_state": false,
       "tap_action": {
        "action": "call-service",
-       "service": "script.turn_on",
-       "target": {
-        "entity_id": "script.chain_smoker_adjust_setpoint"
-       },
+       "service": "chain_smoker.adjust_setpoint",
        "data": {
-        "variables": {
-         "entity_id": "number.chain_smoker_ce9d64_smoker_set_temperature",
-         "direction": "down"
-        }
+        "entity_id": "number.chain_smoker_ce9d64_smoker_set_temperature",
+        "direction": "down"
        }
       },
       "card_mod": {
-       "style": "{% if is_state('input_select.chain_smoker_ce9d64_dashboard_theme','Modern') %}ha-card { background: #121417 !important; border: 1px solid rgba(255,255,255,0.07) !important; border-radius: 16px !important; box-shadow: none !important; } ha-state-icon, ha-icon { color: #FFD54F !important; } span { font-size: 12px; letter-spacing: .1em; text-transform: uppercase; color: rgba(255,255,255,0.7) !important; }{% endif %}"
+       "style": "{% if is_state('select.chain_smoker_ce9d64_dashboard_theme','Modern') %}ha-card { background: #121417 !important; border: 1px solid rgba(255,255,255,0.07) !important; border-radius: 16px !important; box-shadow: none !important; } ha-state-icon, ha-icon { color: #FFD54F !important; } span { font-size: 12px; letter-spacing: .1em; text-transform: uppercase; color: rgba(255,255,255,0.7) !important; }{% endif %}"
       }
      },
      {
@@ -194,7 +189,7 @@
       "visibility": [
        {
         "condition": "state",
-        "entity": "input_select.chain_smoker_ce9d64_dashboard_theme",
+        "entity": "select.chain_smoker_ce9d64_dashboard_theme",
         "state": "Modern"
        }
       ],
@@ -267,12 +262,12 @@
       "name": "Setpoint",
       "icon": "mdi:thermometer-lines",
       "card_mod": {
-       "style": "{% if is_state('input_select.chain_smoker_ce9d64_dashboard_theme','Modern') %}ha-card { background: #121417 !important; border: 1px solid rgba(255,255,255,0.07) !important; border-radius: 16px !important; box-shadow: none !important; border-color: rgba(255,213,79,0.35) !important; --tile-color: #FFD54F !important; } .secondary, ha-tile-info { } {% endif %}"
+       "style": "{% if is_state('select.chain_smoker_ce9d64_dashboard_theme','Modern') %}ha-card { background: #121417 !important; border: 1px solid rgba(255,255,255,0.07) !important; border-radius: 16px !important; box-shadow: none !important; border-color: rgba(255,213,79,0.35) !important; --tile-color: #FFD54F !important; } .secondary, ha-tile-info { } {% endif %}"
       },
       "visibility": [
        {
         "condition": "state",
-        "entity": "input_select.chain_smoker_ce9d64_dashboard_theme",
+        "entity": "select.chain_smoker_ce9d64_dashboard_theme",
         "state": "Classic"
        }
       ]
@@ -284,19 +279,14 @@
       "show_state": false,
       "tap_action": {
        "action": "call-service",
-       "service": "script.turn_on",
-       "target": {
-        "entity_id": "script.chain_smoker_adjust_setpoint"
-       },
+       "service": "chain_smoker.adjust_setpoint",
        "data": {
-        "variables": {
-         "entity_id": "number.chain_smoker_ce9d64_smoker_set_temperature",
-         "direction": "up"
-        }
+        "entity_id": "number.chain_smoker_ce9d64_smoker_set_temperature",
+        "direction": "up"
        }
       },
       "card_mod": {
-       "style": "{% if is_state('input_select.chain_smoker_ce9d64_dashboard_theme','Modern') %}ha-card { background: #121417 !important; border: 1px solid rgba(255,255,255,0.07) !important; border-radius: 16px !important; box-shadow: none !important; } ha-state-icon, ha-icon { color: #FFD54F !important; } span { font-size: 12px; letter-spacing: .1em; text-transform: uppercase; color: rgba(255,255,255,0.7) !important; }{% endif %}"
+       "style": "{% if is_state('select.chain_smoker_ce9d64_dashboard_theme','Modern') %}ha-card { background: #121417 !important; border: 1px solid rgba(255,255,255,0.07) !important; border-radius: 16px !important; box-shadow: none !important; } ha-state-icon, ha-icon { color: #FFD54F !important; } span { font-size: 12px; letter-spacing: .1em; text-transform: uppercase; color: rgba(255,255,255,0.7) !important; }{% endif %}"
       }
      }
     ]
@@ -310,7 +300,7 @@
       "name": "Fan",
       "icon": "mdi:fan",
       "card_mod": {
-       "style": "{% if is_state('input_select.chain_smoker_ce9d64_dashboard_theme','Modern') %}ha-card { background: #121417 !important; border: 1px solid rgba(255,255,255,0.07) !important; border-radius: 16px !important; box-shadow: none !important; } {% if is_state('switch.chain_smoker_ce9d64_fan','on') %}ha-card { --tile-color: #FFD54F !important; border-color: rgba(255,213,79,0.45) !important; }{% endif %} .primary, .name { letter-spacing: .02em; }{% endif %}"
+       "style": "{% if is_state('select.chain_smoker_ce9d64_dashboard_theme','Modern') %}ha-card { background: #121417 !important; border: 1px solid rgba(255,255,255,0.07) !important; border-radius: 16px !important; box-shadow: none !important; } {% if is_state('switch.chain_smoker_ce9d64_fan','on') %}ha-card { --tile-color: #FFD54F !important; border-color: rgba(255,213,79,0.45) !important; }{% endif %} .primary, .name { letter-spacing: .02em; }{% endif %}"
       }
      },
      {
@@ -319,7 +309,7 @@
       "name": "Auger",
       "icon": "mdi:screw-lag",
       "card_mod": {
-       "style": "{% if is_state('input_select.chain_smoker_ce9d64_dashboard_theme','Modern') %}ha-card { background: #121417 !important; border: 1px solid rgba(255,255,255,0.07) !important; border-radius: 16px !important; box-shadow: none !important; } {% if is_state('switch.chain_smoker_ce9d64_auger','on') %}ha-card { --tile-color: #FFD54F !important; border-color: rgba(255,213,79,0.45) !important; }{% endif %} .primary, .name { letter-spacing: .02em; }{% endif %}"
+       "style": "{% if is_state('select.chain_smoker_ce9d64_dashboard_theme','Modern') %}ha-card { background: #121417 !important; border: 1px solid rgba(255,255,255,0.07) !important; border-radius: 16px !important; box-shadow: none !important; } {% if is_state('switch.chain_smoker_ce9d64_auger','on') %}ha-card { --tile-color: #FFD54F !important; border-color: rgba(255,213,79,0.45) !important; }{% endif %} .primary, .name { letter-spacing: .02em; }{% endif %}"
       }
      },
      {
@@ -328,7 +318,7 @@
       "name": "Igniter",
       "icon": "mdi:fire",
       "card_mod": {
-       "style": "{% if is_state('input_select.chain_smoker_ce9d64_dashboard_theme','Modern') %}ha-card { background: #121417 !important; border: 1px solid rgba(255,255,255,0.07) !important; border-radius: 16px !important; box-shadow: none !important; } {% if is_state('switch.chain_smoker_ce9d64_hotrod','on') %}ha-card { --tile-color: #FFD54F !important; border-color: rgba(255,213,79,0.45) !important; }{% endif %} .primary, .name { letter-spacing: .02em; }{% endif %}"
+       "style": "{% if is_state('select.chain_smoker_ce9d64_dashboard_theme','Modern') %}ha-card { background: #121417 !important; border: 1px solid rgba(255,255,255,0.07) !important; border-radius: 16px !important; box-shadow: none !important; } {% if is_state('switch.chain_smoker_ce9d64_hotrod','on') %}ha-card { --tile-color: #FFD54F !important; border-color: rgba(255,213,79,0.45) !important; }{% endif %} .primary, .name { letter-spacing: .02em; }{% endif %}"
       }
      }
     ]
@@ -343,7 +333,7 @@
      }
     ],
     "card_mod": {
-     "style": "{% if is_state('input_select.chain_smoker_ce9d64_dashboard_theme','Modern') %}ha-card { background: #121417 !important; border: 1px solid rgba(255,255,255,0.07) !important; border-radius: 16px !important; box-shadow: none !important; } {% endif %}"
+     "style": "{% if is_state('select.chain_smoker_ce9d64_dashboard_theme','Modern') %}ha-card { background: #121417 !important; border: 1px solid rgba(255,255,255,0.07) !important; border-radius: 16px !important; box-shadow: none !important; } {% endif %}"
     }
    },
    {
@@ -361,7 +351,7 @@
      }
     ],
     "card_mod": {
-     "style": "{% if is_state('input_select.chain_smoker_ce9d64_dashboard_theme','Modern') %}ha-card { background: #121417 !important; border: 1px solid rgba(255,255,255,0.07) !important; border-radius: 16px !important; box-shadow: none !important; } .card-header, h1 { font-size: 13px !important; letter-spacing: .14em; text-transform: uppercase; color: rgba(255,255,255,0.7) !important; font-weight: 600 !important; }{% endif %}"
+     "style": "{% if is_state('select.chain_smoker_ce9d64_dashboard_theme','Modern') %}ha-card { background: #121417 !important; border: 1px solid rgba(255,255,255,0.07) !important; border-radius: 16px !important; box-shadow: none !important; } .card-header, h1 { font-size: 13px !important; letter-spacing: .14em; text-transform: uppercase; color: rgba(255,255,255,0.7) !important; font-weight: 600 !important; }{% endif %}"
     }
    }
   ]
@@ -393,7 +383,7 @@
     "visibility": [
      {
       "condition": "state",
-      "entity": "input_select.chain_smoker_ce9d64_dashboard_theme",
+      "entity": "select.chain_smoker_ce9d64_dashboard_theme",
       "state": "Classic"
      }
     ]
@@ -403,7 +393,7 @@
     "visibility": [
      {
       "condition": "state",
-      "entity": "input_select.chain_smoker_ce9d64_dashboard_theme",
+      "entity": "select.chain_smoker_ce9d64_dashboard_theme",
       "state": "Modern"
      }
     ],
@@ -659,7 +649,7 @@
      }
     ],
     "card_mod": {
-     "style": "{% if is_state('input_select.chain_smoker_ce9d64_dashboard_theme','Modern') %}ha-card { background: #121417 !important; border: 1px solid rgba(255,255,255,0.07) !important; border-radius: 16px !important; box-shadow: none !important; } .card-header, h1 { font-size: 13px !important; letter-spacing: .14em; text-transform: uppercase; color: rgba(255,255,255,0.7) !important; font-weight: 600 !important; }{% endif %}"
+     "style": "{% if is_state('select.chain_smoker_ce9d64_dashboard_theme','Modern') %}ha-card { background: #121417 !important; border: 1px solid rgba(255,255,255,0.07) !important; border-radius: 16px !important; box-shadow: none !important; } .card-header, h1 { font-size: 13px !important; letter-spacing: .14em; text-transform: uppercase; color: rgba(255,255,255,0.7) !important; font-weight: 600 !important; }{% endif %}"
     }
    },
    {
@@ -673,7 +663,7 @@
      }
     ],
     "card_mod": {
-     "style": "{% if is_state('input_select.chain_smoker_ce9d64_dashboard_theme','Modern') %}ha-card { background: #121417 !important; border: 1px solid rgba(255,255,255,0.07) !important; border-radius: 16px !important; box-shadow: none !important; } .card-header, h1 { font-size: 13px !important; letter-spacing: .14em; text-transform: uppercase; color: rgba(255,255,255,0.7) !important; font-weight: 600 !important; }{% endif %}"
+     "style": "{% if is_state('select.chain_smoker_ce9d64_dashboard_theme','Modern') %}ha-card { background: #121417 !important; border: 1px solid rgba(255,255,255,0.07) !important; border-radius: 16px !important; box-shadow: none !important; } .card-header, h1 { font-size: 13px !important; letter-spacing: .14em; text-transform: uppercase; color: rgba(255,255,255,0.7) !important; font-weight: 600 !important; }{% endif %}"
     }
    },
    {
@@ -681,8 +671,8 @@
     "content": "**Meat probes** — not on the LAN MQTT live snapshot yet. When probe entities exist for this grill, they appear here.",
     "card_mod": {
      "style": {
-      ".": "{% if is_state('input_select.chain_smoker_ce9d64_dashboard_theme','Modern') %}ha-card { background: #121417 !important; border: 1px solid rgba(255,255,255,0.07) !important; border-radius: 16px !important; box-shadow: none !important; }{% endif %}",
-      "ha-markdown$": "{% if is_state('input_select.chain_smoker_ce9d64_dashboard_theme','Modern') %}p { color: rgba(255,255,255,0.6); font-size: 13px; } strong { color: #FFD54F; font-weight: 600; }{% endif %}"
+      ".": "{% if is_state('select.chain_smoker_ce9d64_dashboard_theme','Modern') %}ha-card { background: #121417 !important; border: 1px solid rgba(255,255,255,0.07) !important; border-radius: 16px !important; box-shadow: none !important; }{% endif %}",
+      "ha-markdown$": "{% if is_state('select.chain_smoker_ce9d64_dashboard_theme','Modern') %}p { color: rgba(255,255,255,0.6); font-size: 13px; } strong { color: #FFD54F; font-weight: 600; }{% endif %}"
      }
     }
    }
@@ -695,11 +685,11 @@
   "cards": [
    {
     "type": "markdown",
-    "content": "{% if is_state('input_select.chain_smoker_ce9d64_dashboard_theme','Modern') %}#### <font color='#FFD54F'>BRISKET</font>\n\n3 steps. Smoke at 225 F (P4) for 2.0 hours.\n\n#### <font color='#FFD54F'>CHICKEN THIGHS</font>\n\n2 steps. Smoke at 225 F (P2) for 2.0 hours.\n\nStart a recipe from the phone. This page is the same list. It does not send cook commands.{% else %}## Brisket\n\n3 steps. Smoke at 225 F (P4) for 2.0 hours.\n\n## Chicken thighs\n\n2 steps. Smoke at 225 F (P2) for 2.0 hours.\n\nStart a recipe from the phone. This page is the same list. It does not send cook commands.{% endif %}",
+    "content": "{% if is_state('select.chain_smoker_ce9d64_dashboard_theme','Modern') %}#### <font color='#FFD54F'>BRISKET</font>\n\n3 steps. Smoke at 225 F (P4) for 2.0 hours.\n\n#### <font color='#FFD54F'>CHICKEN THIGHS</font>\n\n2 steps. Smoke at 225 F (P2) for 2.0 hours.\n\nStart a recipe from the phone. This page is the same list. It does not send cook commands.{% else %}## Brisket\n\n3 steps. Smoke at 225 F (P4) for 2.0 hours.\n\n## Chicken thighs\n\n2 steps. Smoke at 225 F (P2) for 2.0 hours.\n\nStart a recipe from the phone. This page is the same list. It does not send cook commands.{% endif %}",
     "card_mod": {
      "style": {
-      ".": "{% if is_state('input_select.chain_smoker_ce9d64_dashboard_theme','Modern') %}ha-card { background: #121417 !important; border: 1px solid rgba(255,255,255,0.07) !important; border-radius: 16px !important; box-shadow: none !important; padding: 6px 8px; }{% endif %}",
-      "ha-markdown$": "{% if is_state('input_select.chain_smoker_ce9d64_dashboard_theme','Modern') %}h2 { font-size: 13px; letter-spacing: .16em; text-transform: uppercase; color: #FFD54F; font-weight: 600; margin: 18px 0 6px; padding-top: 14px; border-top: 1px solid rgba(255,255,255,0.07); } h2:first-child { border-top: none; padding-top: 0; margin-top: 4px; } p { color: rgba(255,255,255,0.78); font-size: 15px; line-height: 1.5; } p:last-child { color: rgba(255,255,255,0.45); font-size: 12px; }{% endif %}"
+      ".": "{% if is_state('select.chain_smoker_ce9d64_dashboard_theme','Modern') %}ha-card { background: #121417 !important; border: 1px solid rgba(255,255,255,0.07) !important; border-radius: 16px !important; box-shadow: none !important; padding: 6px 8px; }{% endif %}",
+      "ha-markdown$": "{% if is_state('select.chain_smoker_ce9d64_dashboard_theme','Modern') %}h2 { font-size: 13px; letter-spacing: .16em; text-transform: uppercase; color: #FFD54F; font-weight: 600; margin: 18px 0 6px; padding-top: 14px; border-top: 1px solid rgba(255,255,255,0.07); } h2:first-child { border-top: none; padding-top: 0; margin-top: 4px; } p { color: rgba(255,255,255,0.78); font-size: 15px; line-height: 1.5; } p:last-child { color: rgba(255,255,255,0.45); font-size: 12px; }{% endif %}"
      }
     }
    }
@@ -712,7 +702,7 @@
   "cards": [
    {
     "type": "tile",
-    "entity": "input_select.chain_smoker_ce9d64_dashboard_theme",
+    "entity": "select.chain_smoker_ce9d64_dashboard_theme",
     "name": "Dashboard theme",
     "icon": "mdi:palette-outline",
     "features": [
@@ -721,7 +711,7 @@
      }
     ],
     "card_mod": {
-     "style": "{% if is_state('input_select.chain_smoker_ce9d64_dashboard_theme','Modern') %}ha-card { background: #121417 !important; border: 1px solid rgba(255,255,255,0.07) !important; border-radius: 16px !important; box-shadow: none !important; border-color: rgba(255,213,79,0.35) !important; --tile-color: #FFD54F !important; }{% endif %}"
+     "style": "{% if is_state('select.chain_smoker_ce9d64_dashboard_theme','Modern') %}ha-card { background: #121417 !important; border: 1px solid rgba(255,255,255,0.07) !important; border-radius: 16px !important; box-shadow: none !important; border-color: rgba(255,213,79,0.35) !important; --tile-color: #FFD54F !important; }{% endif %}"
     }
    },
    {
@@ -733,7 +723,7 @@
       "name": "Pellet sensor",
       "icon": "mdi:grain",
       "card_mod": {
-       "style": "{% if is_state('input_select.chain_smoker_ce9d64_dashboard_theme','Modern') %}ha-card { background: #121417 !important; border: 1px solid rgba(255,255,255,0.07) !important; border-radius: 16px !important; box-shadow: none !important; } {% endif %}"
+       "style": "{% if is_state('select.chain_smoker_ce9d64_dashboard_theme','Modern') %}ha-card { background: #121417 !important; border: 1px solid rgba(255,255,255,0.07) !important; border-radius: 16px !important; box-shadow: none !important; } {% endif %}"
       }
      },
      {
@@ -742,7 +732,7 @@
       "name": "Firepot sensor",
       "icon": "mdi:fire-circle",
       "card_mod": {
-       "style": "{% if is_state('input_select.chain_smoker_ce9d64_dashboard_theme','Modern') %}ha-card { background: #121417 !important; border: 1px solid rgba(255,255,255,0.07) !important; border-radius: 16px !important; box-shadow: none !important; } {% endif %}"
+       "style": "{% if is_state('select.chain_smoker_ce9d64_dashboard_theme','Modern') %}ha-card { background: #121417 !important; border: 1px solid rgba(255,255,255,0.07) !important; border-radius: 16px !important; box-shadow: none !important; } {% endif %}"
       }
      }
     ]
@@ -753,7 +743,7 @@
     "show_header_toggle": false,
     "state_color": true,
     "card_mod": {
-     "style": "{% if is_state('input_select.chain_smoker_ce9d64_dashboard_theme','Modern') %}ha-card { background: #121417 !important; border: 1px solid rgba(255,255,255,0.07) !important; border-radius: 16px !important; box-shadow: none !important; } .card-header { font-size: 12px !important; letter-spacing: .16em; text-transform: uppercase; color: rgba(255,213,79,0.9) !important; font-weight: 600 !important; padding-bottom: 4px !important; } .card-content { padding-top: 0 !important; }{% endif %}"
+     "style": "{% if is_state('select.chain_smoker_ce9d64_dashboard_theme','Modern') %}ha-card { background: #121417 !important; border: 1px solid rgba(255,255,255,0.07) !important; border-radius: 16px !important; box-shadow: none !important; } .card-header { font-size: 12px !important; letter-spacing: .16em; text-transform: uppercase; color: rgba(255,213,79,0.9) !important; font-weight: 600 !important; padding-bottom: 4px !important; } .card-content { padding-top: 0 !important; }{% endif %}"
     },
     "entities": [
      {
@@ -783,7 +773,7 @@
     "title": "Cook settings",
     "show_header_toggle": false,
     "card_mod": {
-     "style": "{% if is_state('input_select.chain_smoker_ce9d64_dashboard_theme','Modern') %}ha-card { background: #121417 !important; border: 1px solid rgba(255,255,255,0.07) !important; border-radius: 16px !important; box-shadow: none !important; } .card-header { font-size: 12px !important; letter-spacing: .16em; text-transform: uppercase; color: rgba(255,213,79,0.9) !important; font-weight: 600 !important; padding-bottom: 4px !important; } .card-content { padding-top: 0 !important; }{% endif %}"
+     "style": "{% if is_state('select.chain_smoker_ce9d64_dashboard_theme','Modern') %}ha-card { background: #121417 !important; border: 1px solid rgba(255,255,255,0.07) !important; border-radius: 16px !important; box-shadow: none !important; } .card-header { font-size: 12px !important; letter-spacing: .16em; text-transform: uppercase; color: rgba(255,213,79,0.9) !important; font-weight: 600 !important; padding-bottom: 4px !important; } .card-content { padding-top: 0 !important; }{% endif %}"
     },
     "entities": [
      {
@@ -814,7 +804,7 @@
     "show_header_toggle": false,
     "state_color": true,
     "card_mod": {
-     "style": "{% if is_state('input_select.chain_smoker_ce9d64_dashboard_theme','Modern') %}ha-card { background: #121417 !important; border: 1px solid rgba(255,255,255,0.07) !important; border-radius: 16px !important; box-shadow: none !important; } .card-header { font-size: 12px !important; letter-spacing: .16em; text-transform: uppercase; color: rgba(255,213,79,0.9) !important; font-weight: 600 !important; padding-bottom: 4px !important; } .card-content { padding-top: 0 !important; }{% endif %}"
+     "style": "{% if is_state('select.chain_smoker_ce9d64_dashboard_theme','Modern') %}ha-card { background: #121417 !important; border: 1px solid rgba(255,255,255,0.07) !important; border-radius: 16px !important; box-shadow: none !important; } .card-header { font-size: 12px !important; letter-spacing: .16em; text-transform: uppercase; color: rgba(255,213,79,0.9) !important; font-weight: 600 !important; padding-bottom: 4px !important; } .card-content { padding-top: 0 !important; }{% endif %}"
     },
     "entities": [
      {
@@ -841,7 +831,7 @@
     "show_header_toggle": false,
     "state_color": true,
     "card_mod": {
-     "style": "{% if is_state('input_select.chain_smoker_ce9d64_dashboard_theme','Modern') %}ha-card { background: #121417 !important; border: 1px solid rgba(255,255,255,0.07) !important; border-radius: 16px !important; box-shadow: none !important; } .card-header { font-size: 12px !important; letter-spacing: .16em; text-transform: uppercase; color: rgba(255,213,79,0.9) !important; font-weight: 600 !important; padding-bottom: 4px !important; } .card-content { padding-top: 0 !important; }{% endif %}"
+     "style": "{% if is_state('select.chain_smoker_ce9d64_dashboard_theme','Modern') %}ha-card { background: #121417 !important; border: 1px solid rgba(255,255,255,0.07) !important; border-radius: 16px !important; box-shadow: none !important; } .card-header { font-size: 12px !important; letter-spacing: .16em; text-transform: uppercase; color: rgba(255,213,79,0.9) !important; font-weight: 600 !important; padding-bottom: 4px !important; } .card-content { padding-top: 0 !important; }{% endif %}"
     },
     "entities": [
      {
@@ -881,7 +871,7 @@
      ]
     },
     "card_mod": {
-     "style": "{% if is_state('input_select.chain_smoker_ce9d64_dashboard_theme','Modern') %}ha-card { background: #121417 !important; border: 1px solid rgba(255,255,255,0.07) !important; border-radius: 16px !important; box-shadow: none !important; } .card-header { font-size: 12px !important; letter-spacing: .16em; text-transform: uppercase; color: rgba(255,213,79,0.9) !important; font-weight: 600 !important; padding-bottom: 4px !important; }{% endif %}"
+     "style": "{% if is_state('select.chain_smoker_ce9d64_dashboard_theme','Modern') %}ha-card { background: #121417 !important; border: 1px solid rgba(255,255,255,0.07) !important; border-radius: 16px !important; box-shadow: none !important; } .card-header { font-size: 12px !important; letter-spacing: .16em; text-transform: uppercase; color: rgba(255,213,79,0.9) !important; font-weight: 600 !important; padding-bottom: 4px !important; }{% endif %}"
     }
    }
   ]

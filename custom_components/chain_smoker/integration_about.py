@@ -15,13 +15,15 @@ from .const import DOMAIN
 
 _LOGGER = logging.getLogger(__name__)
 
+GITHUB_REPO_URL = (
+    "https://github.com/jazzmonger/Chain_Smoker_Home_Assistant_Integration"
+)
 GITHUB_LATEST_URL = (
     "https://api.github.com/repos/jazzmonger/"
     "Chain_Smoker_Home_Assistant_Integration/releases/latest"
 )
 GITHUB_CACHE_S = 15 * 60
-GITHUB_UA = "ChainSmoker-HA/2.5.20"
-FALLBACK_UPDATE_PATH = "/config/integrations/integration/chain_smoker"
+GITHUB_UA = "ChainSmoker-HA/2.5.23"
 _CACHE_KEY = "_integration_about_github"
 
 
@@ -69,49 +71,6 @@ def version_is_newer(latest: str, installed: str) -> bool:
     return a > b
 
 
-def marketplace_update_path(config_dir: Path) -> str | None:
-    """HACS/Marketplace page for this integration, if the repo is registered."""
-    common_path = config_dir / ".storage" / "marketplace.common"
-    repos_path = config_dir / ".storage" / "marketplace.repositories"
-    try:
-        common = json.loads(common_path.read_text(encoding="utf-8"))
-    except (OSError, json.JSONDecodeError):
-        return None
-    data = common.get("data") if isinstance(common, dict) else None
-    ids = data.get("custom_repositories") if isinstance(data, dict) else None
-    if not isinstance(ids, list) or not ids:
-        return None
-    try:
-        repos_doc = json.loads(repos_path.read_text(encoding="utf-8"))
-    except (OSError, json.JSONDecodeError):
-        repos_doc = {}
-    repos = repos_doc.get("data") if isinstance(repos_doc, dict) else None
-    if not isinstance(repos, dict):
-        repos = {}
-    for raw_id in ids:
-        rid = str(raw_id).strip()
-        if not rid:
-            continue
-        rec = repos.get(rid)
-        if not isinstance(rec, dict):
-            # Still a custom repo id; prefer this over the integrations fallback
-            # only when we can confirm it is chain_smoker.
-            continue
-        domain = str(rec.get("domain") or "").strip()
-        full = str(rec.get("full_name") or "").strip().lower()
-        if domain == DOMAIN or full.endswith("/chain_smoker_home_assistant_integration"):
-            return f"/marketplace/repository/{rid}"
-    return None
-
-
-def resolve_update_path(config_dir: Path | None) -> str:
-    if config_dir is not None:
-        found = marketplace_update_path(config_dir)
-        if found:
-            return found
-    return FALLBACK_UPDATE_PATH
-
-
 async def async_github_latest_tag(
     hass: HomeAssistant, *, refresh: bool = False
 ) -> str:
@@ -150,29 +109,18 @@ async def async_github_latest_tag(
     return tag
 
 
-def about_payload(
-    *,
-    installed: str,
-    latest: str,
-    update_path: str,
-) -> dict[str, Any]:
+def about_payload(*, installed: str, latest: str) -> dict[str, Any]:
     return {
         "installed": installed,
         "latest": latest,
         "update_available": version_is_newer(latest, installed),
-        "update_path": update_path,
+        "update_path": GITHUB_REPO_URL,
     }
 
 
 async def async_integration_about(
     hass: HomeAssistant, *, refresh: bool = False
 ) -> dict[str, Any]:
-    config_dir = Path(hass.config.config_dir)
-
-    def _read_files() -> tuple[str, str]:
-        # manifest.json and the marketplace .storage files: blocking reads.
-        return read_installed_version(), resolve_update_path(config_dir)
-
-    installed, path = await hass.async_add_executor_job(_read_files)
+    installed = await hass.async_add_executor_job(read_installed_version)
     latest = await async_github_latest_tag(hass, refresh=refresh)
-    return about_payload(installed=installed, latest=latest, update_path=path)
+    return about_payload(installed=installed, latest=latest)

@@ -24,6 +24,9 @@ from .entity import ChainSmokerEntity
 from .portal_account_store import async_get_portal_account_store
 from .portal_status import SIGNAL_PORTAL_STATUS, get_portal_status
 
+STATE_SIGNED_IN = "signed_in"
+STATE_SIGNED_OUT = "signed_out"
+
 PORTAL_CONNECTED = BinarySensorEntityDescription(
     key="portal_connected",
     translation_key="portal_connected",
@@ -81,7 +84,6 @@ class PortalConnectedBinarySensor(_PortalStatusMixin, BinarySensorEntity):
     def extra_state_attributes(self) -> dict[str, Any]:
         snap = self._portal()
         return {
-            "account": snap["email"] or None,
             "last_sync": snap["last_ok"],
             "detail": snap["error"],
         }
@@ -89,14 +91,15 @@ class PortalConnectedBinarySensor(_PortalStatusMixin, BinarySensorEntity):
 
 class PortalAccountSensor(_PortalStatusMixin, SensorEntity):
     entity_description: SensorEntityDescription
+    _attr_device_class = SensorDeviceClass.ENUM
+    _attr_options = [STATE_SIGNED_IN, STATE_SIGNED_OUT]
 
     def __init__(self, coordinator: ChainSmokerCoordinator) -> None:
         super().__init__(coordinator, PORTAL_ACCOUNT)
 
     @property
-    def native_value(self) -> str | None:
-        snap = self._portal()
-        return (snap["email"] or None) if snap["has_session"] else "Signed out"
+    def native_value(self) -> str:
+        return STATE_SIGNED_IN if self._portal()["has_session"] else STATE_SIGNED_OUT
 
 
 class PortalLastSyncSensor(_PortalStatusMixin, SensorEntity):

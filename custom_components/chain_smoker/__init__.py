@@ -2,8 +2,6 @@
 
 from __future__ import annotations
 
-import logging
-
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import CONF_HOST, Platform
 from homeassistant.core import HomeAssistant
@@ -22,7 +20,6 @@ from .const import (
     LEGACY_CONF_WS_PORT,
 )
 from .coordinator import ChainSmokerCoordinator
-from .dashboard import async_remove_dashboard_for_entry, async_schedule_dashboard
 from .mqtt_client import ChainSmokerMqttClient
 from .panel import async_register_panel, async_unregister_panel
 from .ws_api import async_setup as async_setup_ws_api
@@ -32,21 +29,14 @@ from .registry import (
     async_remove_config_entry_device,
 )
 
-_LOGGER = logging.getLogger(__name__)
-
 CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
 
 
 async def async_setup(hass: HomeAssistant, config: dict) -> bool:
-    """Register shared Lovelace helpers (adjust-setpoint script)."""
-    from .dashboard_assets import async_ensure_adjust_setpoint_script
+    """Register services, websocket commands, and the sidebar panel."""
+    from .services import async_setup_services
 
-    async def _ensure_script() -> None:
-        await async_ensure_adjust_setpoint_script(hass)
-
-    hass.async_create_background_task(
-        _ensure_script(), "chain_smoker_adjust_setpoint_script"
-    )
+    async_setup_services(hass)
     async_setup_ws_api(hass)
 
     async def _load_recipes() -> None:
@@ -134,7 +124,6 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
     async_migrate_entity_ids(hass, entry)
     async_cleanup_leftover_devices(hass, entry)
-    async_schedule_dashboard(hass, entry)
     await async_register_panel(hass)
     return True
 
@@ -155,7 +144,3 @@ async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     if not hass.config_entries.async_entries(DOMAIN):
         await async_unregister_panel(hass)
     return unload_ok
-
-
-async def async_remove_entry(hass: HomeAssistant, entry: ConfigEntry) -> None:
-    await async_remove_dashboard_for_entry(hass, entry)

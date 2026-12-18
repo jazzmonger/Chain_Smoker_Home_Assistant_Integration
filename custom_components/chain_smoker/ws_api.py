@@ -157,6 +157,7 @@ def async_setup(hass: HomeAssistant) -> None:
             cancel()
         connection.send_result(msg["id"], {"success": True})
 
+    @websocket_api.require_admin
     @websocket_api.websocket_command(
         {
             vol.Required("type"): "chain_smoker/send_cmd",
@@ -223,6 +224,7 @@ def async_setup(hass: HomeAssistant) -> None:
             },
         )
 
+    @websocket_api.require_admin
     @websocket_api.websocket_command(
         {
             vol.Required("type"): "chain_smoker/recipes_save",
@@ -243,6 +245,7 @@ def async_setup(hass: HomeAssistant) -> None:
         )
         connection.send_result(msg["id"], {"recipe": row})
 
+    @websocket_api.require_admin
     @websocket_api.websocket_command(
         {
             vol.Required("type"): "chain_smoker/recipes_delete",
@@ -270,6 +273,7 @@ def async_setup(hass: HomeAssistant) -> None:
         cat = catalog_payload(store.list_recipes())
         await coordinator.mqtt.publish_command({"recipe_catalog": cat})
 
+    @websocket_api.require_admin
     @websocket_api.websocket_command(
         {
             vol.Required("type"): "chain_smoker/recipes_sync_catalog",
@@ -292,6 +296,7 @@ def async_setup(hass: HomeAssistant) -> None:
         )
         connection.send_result(msg["id"], {"success": True, "skipped": True})
 
+    @websocket_api.require_admin
     @websocket_api.websocket_command(
         {
             vol.Required("type"): "chain_smoker/recipes_deploy",
@@ -375,6 +380,7 @@ def async_setup(hass: HomeAssistant) -> None:
         }
     )
 
+    @websocket_api.require_admin
     @websocket_api.websocket_command(
         {
             vol.Required("type"): "chain_smoker/notify_settings/set",
@@ -399,6 +405,7 @@ def async_setup(hass: HomeAssistant) -> None:
         saved = await store.async_set_entry(entry_id, values)
         connection.send_result(msg["id"], {"settings": saved})
 
+    @websocket_api.require_admin
     @websocket_api.websocket_command(
         {
             vol.Required("type"): "chain_smoker/alert/ack",
@@ -559,6 +566,7 @@ def async_setup(hass: HomeAssistant) -> None:
             },
         )
 
+    @websocket_api.require_admin
     @websocket_api.websocket_command(
         {
             vol.Required("type"): "chain_smoker/portal_recipe_save",
@@ -592,6 +600,7 @@ def async_setup(hass: HomeAssistant) -> None:
             fallback="Could not save the recipe.",
         )
 
+    @websocket_api.require_admin
     @websocket_api.websocket_command(
         {
             vol.Required("type"): "chain_smoker/portal_recipe_duplicate",
@@ -611,6 +620,7 @@ def async_setup(hass: HomeAssistant) -> None:
             fallback="Could not duplicate the recipe.",
         )
 
+    @websocket_api.require_admin
     @websocket_api.websocket_command(
         {
             vol.Required("type"): "chain_smoker/portal_recipe_delete",

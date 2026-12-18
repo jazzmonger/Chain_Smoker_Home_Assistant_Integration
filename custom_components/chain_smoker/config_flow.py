@@ -13,11 +13,11 @@ except ImportError:  # Home Assistant < 2026.x
 
 from homeassistant import config_entries
 from homeassistant.const import CONF_HOST
-from homeassistant.core import HomeAssistant, callback
+from homeassistant.core import callback
 from homeassistant.data_entry_flow import FlowResult
+from homeassistant.helpers import selector
 
 from .const import (
-    CONF_CREATE_DASHBOARD,
     CONF_MQTT_PASSWORD,
     CONF_MQTT_PORT,
     CONF_MQTT_USERNAME,
@@ -27,7 +27,6 @@ from .const import (
     CONF_PORTAL_URL,
     CONF_USE_TLS,
     CONF_VERIFY_TLS,
-    DEFAULT_CREATE_DASHBOARD,
     DEFAULT_LAN_MQTT_PASSWORD,
     DEFAULT_LAN_MQTT_PORT,
     DEFAULT_LAN_MQTT_USERNAME,
@@ -82,7 +81,9 @@ STEP_USER_SCHEMA = vol.Schema(
         vol.Required(CONF_HOST): str,
         vol.Optional(CONF_MQTT_PORT, default=DEFAULT_LAN_MQTT_PORT): vol.Coerce(int),
         vol.Optional(CONF_MQTT_USERNAME, default=DEFAULT_LAN_MQTT_USERNAME): str,
-        vol.Optional(CONF_MQTT_PASSWORD, default=DEFAULT_LAN_MQTT_PASSWORD): str,
+        vol.Optional(CONF_MQTT_PASSWORD, default=DEFAULT_LAN_MQTT_PASSWORD): selector.TextSelector(
+            selector.TextSelectorConfig(type=selector.TextSelectorType.PASSWORD)
+        ),
         vol.Optional(CONF_USE_TLS, default=False): bool,
         vol.Optional(CONF_VERIFY_TLS, default=True): bool,
     }
@@ -309,7 +310,11 @@ class ChainSmokerConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                         default=reconfigure_entry.data.get(
                             CONF_MQTT_PASSWORD, DEFAULT_LAN_MQTT_PASSWORD
                         ),
-                    ): str,
+                    ): selector.TextSelector(
+                        selector.TextSelectorConfig(
+                            type=selector.TextSelectorType.PASSWORD
+                        )
+                    ),
                     vol.Optional(
                         CONF_USE_TLS,
                         default=reconfigure_entry.data.get(CONF_USE_TLS, False),
@@ -338,19 +343,44 @@ class ChainSmokerOptionsFlow(config_entries.OptionsFlowWithConfigEntry):
     async def async_step_dashboard(
         self, user_input: dict[str, Any] | None = None
     ) -> FlowResult:
+        """Opt-in install. Never writes a dashboard that already exists."""
+        errors: dict[str, str] = {}
         if user_input is not None:
-            return self.async_create_entry(title="", data=user_input)
+            kept = {
+                key: value
+                for key, value in self.config_entry.options.items()
+                if key != "create_dashboard"
+            }
+            if not user_input.get("install_dashboard"):
+                return self.async_create_entry(title="", data=kept)
+            from .dashboard import (
+                STATUS_CREATED,
+                STATUS_EXISTS,
+                async_install_dashboard,
+            )
+
+            result = await async_install_dashboard(self.hass, self.config_entry)
+            status = result["status"]
+            placeholders = {"url_path": result["url_path"]}
+            if status == STATUS_CREATED:
+                return self.async_abort(
+                    reason="dashboard_installed",
+                    description_placeholders=placeholders,
+                )
+            if status == STATUS_EXISTS:
+                return self.async_abort(
+                    reason="dashboard_exists",
+                    description_placeholders=placeholders,
+                )
+            errors["base"] = status
         schema = vol.Schema(
             {
-                vol.Optional(
-                    CONF_CREATE_DASHBOARD,
-                    default=self.config_entry.options.get(
-                        CONF_CREATE_DASHBOARD, DEFAULT_CREATE_DASHBOARD
-                    ),
-                ): bool,
+                vol.Optional("install_dashboard", default=False): bool,
             }
         )
-        return self.async_show_form(step_id="dashboard", data_schema=schema)
+        return self.async_show_form(
+            step_id="dashboard", data_schema=schema, errors=errors
+        )
 
     async def async_step_portal_account(
         self, user_input: dict[str, Any] | None = None
@@ -409,7 +439,9 @@ class ChainSmokerOptionsFlow(config_entries.OptionsFlowWithConfigEntry):
         schema = vol.Schema(
             {
                 vol.Required(CONF_PORTAL_EMAIL, default=snap["email"] or ""): str,
-                vol.Required(CONF_PORTAL_PASSWORD, default=""): str,
+                vol.Required(CONF_PORTAL_PASSWORD, default=""): selector.TextSelector(
+                    selector.TextSelectorConfig(type=selector.TextSelectorType.PASSWORD)
+                ),
                 vol.Optional(
                     CONF_PORTAL_URL,
                     default=snap.get("portal_url") or DEFAULT_PORTAL_URL,

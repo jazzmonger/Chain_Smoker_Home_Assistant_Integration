@@ -10,12 +10,11 @@ from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.device_registry import DeviceEntry
 
-from .const import CONF_CREATE_DASHBOARD, DEFAULT_CREATE_DASHBOARD, DOMAIN
+from .const import DOMAIN
 from .entity_ids import (
     entity_key_from_unique_id,
     format_entity_id,
 )
-from .entity_ids import dashboard_sidebar_title as sidebar_title
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -68,16 +67,12 @@ def async_update_controller_device_name(
 async def async_sync_controller_display_name(
     hass: HomeAssistant, entry: ConfigEntry, display_name: str | None
 ) -> None:
-    """Update device name and dashboard sidebar title when the grill reports a new name."""
-    from .dashboard import async_update_dashboard_title
+    """Update the device name when the grill reports a new name.
 
+    Sidebar dashboards are not renamed here. A dashboard the user changed
+    stays as they left it.
+    """
     async_update_controller_device_name(hass, entry, display_name)
-    if not display_name or not entry.options.get(
-        CONF_CREATE_DASHBOARD, DEFAULT_CREATE_DASHBOARD
-    ):
-        return
-    title = sidebar_title(display_name)
-    await async_update_dashboard_title(hass, entry, title)
 
 
 def _grill_device(

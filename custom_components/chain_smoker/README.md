@@ -6,7 +6,7 @@ Local Home Assistant integration for a Chain Smoker controller. The ESP32 runs a
 
 Since Home Assistant **2026.3**, the integration ships icons and logos under `brand/` (256 and 512 px `icon*.png`, `logo*.png`, optional `dark_*` variants). They appear in Settings → Devices & services and HACS. A staging copy for the public [home-assistant/brands](https://github.com/home-assistant/brands) repo lives at `docs/brands/custom_integrations/chain_smoker/` (no separate PR opened from this branch).
 
-The Flutter web panel favicon and PWA icons are copied from `brand/icon.png` when you run `build-ha-panel-web.sh`.
+The Flutter web panel favicon and PWA icons are copied from `custom_components/chain_smoker/brand/icon.png` when you run `build-ha-panel-web.sh`.
 
 ## Home Assistant sidebar panel (phone cook UI on web)
 
@@ -40,11 +40,11 @@ The panel loads in a **same-origin** iframe under your HA URL. Flutter reads `ha
 | `chain_smoker/list_grills` | Configured grills (`entry_id`, `display_name`, `connected`, …) |
 | `chain_smoker/subscribe_live` | Stream `cst/live`-shaped JSON for one `entry_id` (immediate snapshot, then updates) |
 | `chain_smoker/unsubscribe_live` | Stop subscription (use the same `id` as subscribe) |
-| `chain_smoker/send_cmd` | Publish JSON to `cst/cmd` via the integration MQTT client (max **1280** bytes) |
+| `chain_smoker/send_cmd` | Publish JSON to `cst/cmd` via the integration MQTT client (max **1280** bytes). Administrator only. |
 | `chain_smoker/alert_targets` | Notify entities for the panel Settings > Notifications picker |
 | `chain_smoker/notify_settings/get` | Per-grill alert prefs (`.storage`) for the embedded panel |
-| `chain_smoker/notify_settings/set` | Save alert prefs |
-| `chain_smoker/alert/ack` | Publish `alert_ack` on `cst/cmd` (clears retained `cst/alert`) |
+| `chain_smoker/notify_settings/set` | Save alert prefs. Administrator only. |
+| `chain_smoker/alert/ack` | Publish `alert_ack` on `cst/cmd` (clears retained `cst/alert`). Administrator only. |
 
 ## Install
 
@@ -56,7 +56,7 @@ The panel loads in a **same-origin** iframe under your HA URL. Flutter reads `ha
    /config/custom_components/chain_smoker/
    ```
 
-   The integration **`icon.png`** matches the Chain Smoker phone app icon.
+   Brand icons live in `custom_components/chain_smoker/brand/` (`icon.png`, `logo.png`, and the `@2x` sizes).
 
 2. Restart Home Assistant. Home Assistant 2026.11 or newer already includes paho-mqtt 2.1, which this integration imports. Do not pin a second copy.
 
@@ -97,6 +97,7 @@ Example for **Back Yard2** (`cst1pot-ce9d64`):
 | `number.chain_smoker_ce9d64_smoker_set_temperature` | Setpoint |
 | `select.chain_smoker_ce9d64_cook_mode` | Cook mode |
 | `select.chain_smoker_ce9d64_p_select` | P level |
+| `select.chain_smoker_ce9d64_dashboard_theme` | Dashboard theme (Modern / Classic) |
 | `switch.chain_smoker_ce9d64_system_on_off` | Go / system on |
 | `switch.chain_smoker_ce9d64_fan` / `auger` / `hotrod` | Live output state (`fan_on`, `auger_on`/`prime_active`, `hotrod_on`); attribute `manual_hold` shows phone hold flags |
 
@@ -152,23 +153,20 @@ JSON object. The firmware parses keys with simple string/number/bool extraction 
 
 ## Lovelace — per controller
 
-When **Create CS-&lt;controller name&gt; sidebar dashboard** is enabled, each config entry gets its **own** storage-mode sidebar dashboard:
+Setup does not create or edit a dashboard. An administrator installs one in either of these ways:
 
-- **Title:** `CS-<smoker_display_name>` (name from the grill / app, e.g. `CS-Back Yard2`)
-- **URL:** `/cs-<hex>` (e.g. `/cs-ce9d64` for `cst1pot-ce9d64`)
+- **Settings → Devices & services → Chain Smoker → Configure → Lovelace dashboard**, then turn on **Install the sidebar dashboard now**.
+- Developer tools, or an automation, calling the admin-only service `chain_smoker.install_dashboard` (pass `entry_id` when more than one controller is configured).
+
+That action uses Home Assistant's Lovelace websocket commands (`lovelace/dashboards/create` and `lovelace/config/save`). If a dashboard already exists at the controller url, it is left unchanged, including when a view was removed or the sidebar title was edited. Removing the config entry does not delete the dashboard.
+
+- **Title:** `CS-<smoker_display_name>` at the time you install it (for example `CS-Back Yard2`)
+- **URL:** `/cs-<hex>` (for example `/cs-ce9d64` for `cst1pot-ce9d64`)
 - **Icon:** `mdi:grill`
 
-Four built-in views — **Control**, **Temps**, **Recipes**, and **Config** — using that controller’s `chain_smoker_XXXXXX_*` entity ids. Control includes `custom:gauge-card-pro` (chamber arc with amber setpoint needle), Set ± buttons via shared `script.chain_smoker_adjust_setpoint`, and **Modern** / **Classic** layouts selected by per-controller `input_select.chain_smoker_XXXXXX_dashboard_theme` (default Modern; dashboard-only, not `frontend.set_theme`). Config includes cook/ignition/connection entities, pellet/firepot tiles, and a 24 h logbook that excludes auger on/off. Recipes is a static markdown snapshot of the phone recipe list (no cook commands).
+The installed views are **Control**, **Temps**, **Recipes**, and **Config**, using that controller's `chain_smoker_XXXXXX_*` entity ids. Set ± calls `chain_smoker.adjust_setpoint`. **Modern** / **Classic** follows `select.chain_smoker_XXXXXX_dashboard_theme` (default Modern). That select is an integration entity, not an `input_select` helper, and it does not change the Home Assistant theme.
 
-On upgrade, dashboards that already exist are not rewritten; if the **Recipes** tab is missing, the integration appends only that view. New dashboards get the full four-tab template. Setup also creates the shared adjust-setpoint script and each controller’s theme helper when missing.
-
-The integration **does not overwrite** an existing dashboard at that url. Deleting the config entry **removes** that controller’s `/cs-<hex>` dashboard so delete+re-add picks up a new name. User YAML dashboards such as **`chain-smoker`** and **`chain-smoker-technology`** are never modified.
-
-Sidebar title tracks `smoker_display_name` when it changes on the LAN snapshot (cards are not rewritten). To fully refresh layout after a rename, delete and re-add the integration.
-
-Disable auto-creation in **Configure → Chain Smoker → Options** if you prefer YAML-only dashboards.
-
-**HA 2026.11+:** Lovelace stores dashboards in `LovelaceData.dashboards`; the integration loads `DashboardsCollection` from the same storage backend as the UI websocket (`lovelace/dashboards/create`) when creating sidebar entries.
+User YAML dashboards such as **`chain-smoker`** and **`chain-smoker-technology`** are never modified.
 
 ## Entities exposed
 

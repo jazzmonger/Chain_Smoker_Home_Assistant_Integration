@@ -1,0 +1,156 @@
+"""Guards for the HACS review fixes. These do not need Home Assistant installed."""
+
+from __future__ import annotations
+
+import ast
+import json
+import unittest
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+COMPONENT = ROOT / "custom_components" / "chain_smoker"
+
+MUTATING_WS = {
+    "ws_send_cmd",
+    "ws_recipes_save",
+    "ws_recipes_delete",
+    "ws_recipes_sync_catalog",
+    "ws_recipes_deploy",
+    "ws_notify_settings_set",
+    "ws_alert_ack",
+    "ws_portal_recipe_save",
+    "ws_portal_recipe_duplicate",
+    "ws_portal_recipe_delete",
+}
+READ_ONLY_WS = {
+    "ws_list_grills",
+    "ws_subscribe_live",
+    "ws_unsubscribe_live",
+    "ws_recipes_list",
+    "ws_alert_targets",
+    "ws_notify_settings_get",
+    "ws_firmware_latest",
+    "ws_all_temps",
+    "ws_portal_status",
+    "ws_integration_about",
+}
+
+
+def _decorator_names(node: ast.FunctionDef | ast.AsyncFunctionDef) -> list[str]:
+    names: list[str] = []
+    for decorator in node.decorator_list:
+        target = decorator.func if isinstance(decorator, ast.Call) else decorator
+        if isinstance(target, ast.Attribute):
+            names.append(target.attr)
+    return names
+
+
+class HacsReviewTests(unittest.TestCase):
+    def test_marketplace_storage_is_gone(self) -> None:
+        about = (COMPONENT / "integration_about.py").read_text(encoding="utf-8")
+        self.assertNotIn("marketplace", about)
+        self.assertNotIn(".storage", about)
+        self.assertIn(
+            "https://github.com/jazzmonger/Chain_Smoker_Home_Assistant_Integration",
+            about,
+        )
+        self.assertIn("https://api.github.com/repos/jazzmonger/", about)
+
+    def test_private_helpers_removed(self) -> None:
+        self.assertFalse((COMPONENT / "dashboard_assets.py").exists())
+        self.assertFalse((COMPONENT / "lovelace_compat.py").exists())
+        self.assertFalse((ROOT / "brand" / "icon.png").exists())
+        self.assertFalse((COMPONENT / "icon.png").exists())
+        self.assertTrue((COMPONENT / "brand" / "icon.png").exists())
+        blob = "\n".join(
+            path.read_text(encoding="utf-8") for path in COMPONENT.glob("*.py")
+        )
+        for forbidden in (
+            "_async_process_config",
+            "DashboardsCollection",
+            "LovelaceStorage",
+            "InputSelectStorageCollection",
+            "async_schedule_dashboard",
+            "async_ensure_recipes_view",
+            "DEFAULT_CREATE_DASHBOARD = True",
+        ):
+            self.assertNotIn(forbidden, blob, forbidden)
+
+    def test_password_selectors_and_zeroconf_default(self) -> None:
+        flow = (COMPONENT / "config_flow.py").read_text(encoding="utf-8")
+        self.assertEqual(flow.count("TextSelectorType.PASSWORD"), 3)
+        self.assertIn("DEFAULT_LAN_MQTT_PASSWORD", flow)
+        self.assertIn("self._password = DEFAULT_LAN_MQTT_PASSWORD", flow)
+
+    def test_portal_entity_hides_email(self) -> None:
+        source = (COMPONENT / "portal_entities.py").read_text(encoding="utf-8")
+        self.assertNotIn('snap["email"]', source)
+        self.assertNotIn('"account"', source)
+        self.assertIn("signed_in", source)
+        self.assertIn("signed_out", source)
+
+    def test_panel_file_checks_use_executor(self) -> None:
+        source = (COMPONENT / "panel.py").read_text(encoding="utf-8")
+        self.assertEqual(source.count(".is_file()"), 1)
+        self.assertEqual(source.count("_path_is_file"), 3)
+        self.assertIn("return Path(path).is_file()", source)
+
+    def test_websocket_admin_on_commands_only(self) -> None:
+        tree = ast.parse((COMPONENT / "ws_api.py").read_text(encoding="utf-8"))
+        found: dict[str, list[str]] = {}
+        for child in ast.walk(tree):
+            if isinstance(child, (ast.FunctionDef, ast.AsyncFunctionDef)) and (
+                child.name in MUTATING_WS or child.name in READ_ONLY_WS
+            ):
+                found[child.name] = _decorator_names(child)
+        self.assertEqual(set(found), MUTATING_WS | READ_ONLY_WS)
+        for name in MUTATING_WS:
+            self.assertIn("require_admin", found[name], name)
+        for name in READ_ONLY_WS:
+            self.assertNotIn("require_admin", found[name], name)
+
+    def test_dashboard_template_uses_public_service_and_select(self) -> None:
+        views = json.loads(
+            (COMPONENT / "lovelace_reference_views.json").read_text(encoding="utf-8")
+        )
+        blob = json.dumps(views)
+        self.assertNotIn("input_select", blob)
+        self.assertNotIn("script.chain_smoker_adjust_setpoint", blob)
+        self.assertEqual(blob.count("chain_smoker.adjust_setpoint"), 2)
+        self.assertIn("select.chain_smoker_ce9d64_dashboard_theme", blob)
+        template = (COMPONENT / "dashboard_template.py").read_text(encoding="utf-8")
+        theme_at = template.index("input_select.chain_smoker_")
+        prefix_at = template.index("REF_ENTITY_PREFIX, f\"chain_smoker_{hex_suffix}\"")
+        self.assertLess(theme_at, prefix_at)
+
+    def test_manifest_and_release_metadata(self) -> None:
+        manifest = json.loads((COMPONENT / "manifest.json").read_text(encoding="utf-8"))
+        self.assertEqual(manifest["version"], "2.5.23")
+        self.assertNotIn("dependencies", manifest)
+        self.assertNotIn("script", manifest["after_dependencies"])
+        self.assertNotIn("input_select", manifest["after_dependencies"])
+        hacs = json.loads((ROOT / "hacs.json").read_text(encoding="utf-8"))
+        self.assertTrue(hacs["zip_release"])
+        self.assertEqual(hacs["filename"], "chain_smoker.zip")
+        self.assertFalse(hacs["content_in_root"])
+        workflows = sorted(path.name for path in (ROOT / ".github" / "workflows").iterdir())
+        self.assertEqual(workflows, ["hassfest.yaml", "validate.yaml"])
+
+    def test_services_are_described(self) -> None:
+        strings = json.loads((COMPONENT / "strings.json").read_text(encoding="utf-8"))
+        english = json.loads(
+            (COMPONENT / "translations" / "en.json").read_text(encoding="utf-8")
+        )
+        self.assertEqual(strings, english)
+        self.assertIn("signed_in", strings["entity"]["sensor"]["portal_account"]["state"])
+        self.assertIn("dashboard_theme", strings["entity"]["select"])
+        self.assertIn("install_dashboard", strings["services"])
+        self.assertIn("adjust_setpoint", strings["services"])
+        services = (COMPONENT / "services.yaml").read_text(encoding="utf-8")
+        self.assertIn("adjust_setpoint:", services)
+        self.assertIn("install_dashboard:", services)
+        self.assertIn("integration: chain_smoker", services)
+
+
+if __name__ == "__main__":
+    unittest.main()
