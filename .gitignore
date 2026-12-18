@@ -1,0 +1,10 @@
+__pycache__/
+*.py[cod]
+
+# Compiled HA panel. The release workflow builds this into chain_smoker.zip.
+custom_components/chain_smoker/www/panel/*
+!custom_components/chain_smoker/www/panel/README.txt
+
+# Leftovers from a local panel build.
+apps/cst_1pot/lib/.esphome_link.dart.bak
+apps/cst_1pot/lib/.esphome_link.dart.bak-ci

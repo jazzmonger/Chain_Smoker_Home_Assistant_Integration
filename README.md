@@ -88,7 +88,7 @@ switch.chain_smoker_<hex>_system_on_off
 
 - Chamber and firepot temperature, setpoint, cook mode, P-level, and Go.
 - Fan, auger, and hotrod state, plus lighting, relight, prime, and connection sensors.
-- A sidebar dashboard per controller (`CS-<name>`, URL `/cs-<hex>`) when that option is on.
+- An optional sidebar dashboard per controller (`CS-<name>`, URL `/cs-<hex>`). Install it from the integration options or with the `chain_smoker.install_dashboard` service. A dashboard that already exists is left unchanged.
 - A **Chain Smoker** sidebar panel (the cook UI) when at least one controller is configured. Commands go through Home Assistant's WebSocket, including over Nabu Casa, without opening port 1883 to the browser.
 
 Recipes in the generated dashboard are a snapshot. Start, change, and skip a cook from the sidebar panel or from the entities.

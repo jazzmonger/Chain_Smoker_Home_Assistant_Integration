@@ -1,48 +1,42 @@
-"""Per-controller Lovelace storage dashboards (CS-<name> at /cs-<hex>)."""
+"""Opt-in Lovelace dashboard install through Home Assistant's public websocket API."""
 
 from __future__ import annotations
 
 import asyncio
+import json
 import logging
 import time
 from dataclasses import dataclass
 from typing import Any
 
+import voluptuous as vol
+
+from homeassistant.components import frontend, websocket_api
 from homeassistant.config_entries import ConfigEntry, ConfigEntryState
-from homeassistant.core import HomeAssistant, callback
-from homeassistant.exceptions import HomeAssistantError
+from homeassistant.core import HomeAssistant
 from homeassistant.helpers import entity_registry as er
 
-from .const import CONF_CREATE_DASHBOARD, DEFAULT_CREATE_DASHBOARD, DOMAIN
+from .const import DOMAIN
 from .entity_ids import (
     LEGACY_DASHBOARD_URL_PATHS,
     dashboard_sidebar_title,
     dashboard_url_path,
     entity_key_from_unique_id,
 )
-from .dashboard_assets import async_ensure_dashboard_assets
-from .lovelace_compat import (
-    _ensure_storage_board_registered,
-    async_get_dashboards_collection,
-    async_unregister_storage_dashboard,
-    lovelace_board,
-    lovelace_dashboards,
-    lovelace_root,
-)
 
 _LOGGER = logging.getLogger(__name__)
 
 _WAIT_GRILL_TIMEOUT_S = 15.0
-RECIPES_VIEW_PATH = "recipes"
+_WS_ID = 1
 
-RECIPES_MARKDOWN = (
-    "## Brisket\n\n"
-    "3 steps. Smoke at 225 F (P4) for 2.0 hours.\n\n"
-    "## Chicken thighs\n\n"
-    "2 steps. Smoke at 225 F (P2) for 2.0 hours.\n\n"
-    "Start a recipe from the phone. This page is the same list. "
-    "It does not send cook commands."
-)
+STATUS_CREATED = "created"
+STATUS_EXISTS = "exists"
+STATUS_MISSING_ENTITIES = "missing_entities"
+STATUS_UNAVAILABLE = "unavailable"
+STATUS_SAVE_FAILED = "save_failed"
+
+SERVICE_INSTALL_DASHBOARD = "install_dashboard"
+SERVICE_ADJUST_SETPOINT = "adjust_setpoint"
 
 KEY_CHAMBER = "chamber_temperature"
 KEY_FIREPOT = "firepot_temperature"
@@ -72,6 +66,77 @@ class GrillEntities:
     status: str | None = None
     wifi: str | None = None
     probes: tuple[tuple[str, str], ...] = ()  # (label, entity_id)
+
+
+@dataclass
+class _WsResult:
+    """Result of one in-process call to a registered websocket command."""
+
+    ok: bool
+    result: Any = None
+    error_code: str | None = None
+    error_message: str | None = None
+
+
+class _AdminUser:
+    """Stand-in for the admin check on public Lovelace websocket commands."""
+
+    is_admin = True
+    is_owner = True
+    is_active = True
+    system_generated = False
+    id = "chain_smoker_install_dashboard"
+    name = "Chain Smoker"
+
+
+class _CommandConnection:
+    """Captures send_result / send_error from a public websocket command."""
+
+    def __init__(self) -> None:
+        self.user = _AdminUser()
+        self.subscriptions: dict[Any, Any] = {}
+        self.done = False
+        self.result: Any = None
+        self.error_code: str | None = None
+        self.error_message: str | None = None
+
+    def send_result(self, _msg_id: int, result: Any = None) -> None:
+        self.done = True
+        self.result = result
+
+    def send_error(
+        self,
+        _msg_id: int,
+        code: str,
+        message: str,
+        **_kwargs: Any,
+    ) -> None:
+        self.done = True
+        self.error_code = code
+        self.error_message = message
+
+    def send_message(self, message: Any) -> None:
+        if isinstance(message, bytes):
+            message = message.decode()
+        if isinstance(message, str):
+            try:
+                message = json.loads(message)
+            except json.JSONDecodeError:
+                return
+        if not isinstance(message, dict) or message.get("type") != "result":
+            return
+        self.done = True
+        if message.get("success", True):
+            self.result = message.get("result")
+            return
+        error = message.get("error") or {}
+        self.error_code = str(error.get("code") or "error")
+        self.error_message = str(error.get("message") or "failed")
+
+    def async_handle_exception(self, _msg: dict[str, Any], err: Exception) -> None:
+        self.done = True
+        self.error_code = "exception"
+        self.error_message = str(err)
 
 
 def _device_id(entry: ConfigEntry) -> str | None:
@@ -180,22 +245,6 @@ def resolve_grill_entities(hass: HomeAssistant, entry: ConfigEntry) -> GrillEnti
     )
 
 
-def _recipes_view(display_name: str) -> dict[str, Any]:
-    """Legacy recipes-only view (appended when upgrading old dashboards)."""
-    return {
-        "title": f"{display_name} — Recipes",
-        "path": RECIPES_VIEW_PATH,
-        "icon": "mdi:book-open-variant",
-        "cards": [{"type": "markdown", "content": RECIPES_MARKDOWN}],
-    }
-
-
-def has_recipes_view(config: dict[str, Any] | None) -> bool:
-    if not config:
-        return False
-    return any(v.get("path") == RECIPES_VIEW_PATH for v in config.get("views", ()))
-
-
 def build_dashboard_config(grill: GrillEntities, **kwargs: Any) -> dict[str, Any]:
     """Build four-view Lovelace config (lazy import avoids dashboard ↔ template cycle)."""
     from .dashboard_template import build_dashboard_config as _build
@@ -220,47 +269,105 @@ def build_extras_from_registry(
     return _extras(hass, entry, grill)
 
 
-@dataclass(frozen=True)
-class LovelaceRuntime:
-    """Normalized Lovelace dashboards map (HA 2026.11 LovelaceData or legacy dict)."""
-
-    dashboards: dict[str, Any]
+def _result(status: str, url_path: str, message: str) -> dict[str, Any]:
+    return {"status": status, "url_path": url_path, "message": message}
 
 
-def _lovelace_item_url_path(item: Any, url_path_key: str) -> str | None:
-    if isinstance(item, dict):
-        return item.get(url_path_key)
-    return getattr(item, url_path_key, None)
+def _lovelace_commands_ready(hass: HomeAssistant) -> bool:
+    handlers = hass.data.get(websocket_api.DOMAIN)
+    if not isinstance(handlers, dict):
+        return False
+    needed = (
+        "lovelace/dashboards/list",
+        "lovelace/dashboards/create",
+        "lovelace/dashboards/delete",
+        "lovelace/config/save",
+    )
+    return all(command in handlers for command in needed)
 
 
-def _lovelace_runtime(hass: HomeAssistant) -> LovelaceRuntime | None:
-    if lovelace_root(hass) is None:
+async def async_call_websocket_command(
+    hass: HomeAssistant, command_type: str, payload: dict[str, Any]
+) -> _WsResult:
+    """Run a registered Home Assistant websocket command and return its result.
+
+    Lovelace dashboard create/save/list/delete are public websocket commands.
+    Calling the registered handler uses that API and does not open Lovelace
+    storage or construct a dashboard collection.
+    """
+    handlers = hass.data.get(websocket_api.DOMAIN)
+    if not isinstance(handlers, dict) or command_type not in handlers:
+        return _WsResult(
+            ok=False,
+            error_code="unavailable",
+            error_message="Lovelace is not available",
+        )
+    handler, schema = handlers[command_type]
+    message: dict[str, Any] = {"id": _WS_ID, "type": command_type, **payload}
+    if schema not in (None, False):
+        try:
+            message = schema(message)
+        except vol.Invalid as err:
+            return _WsResult(ok=False, error_code="invalid_format", error_message=str(err))
+    connection = _CommandConnection()
+    try:
+        handler(hass, connection, message)
+    except Exception as err:  # noqa: BLE001
+        return _WsResult(ok=False, error_code="exception", error_message=str(err))
+    for _ in range(3):
+        if connection.done:
+            break
+        await hass.async_block_till_done(wait_background_tasks=True)
+    if not connection.done:
+        return _WsResult(
+            ok=False,
+            error_code="timeout",
+            error_message=f"{command_type} did not answer",
+        )
+    if connection.error_code:
+        return _WsResult(
+            ok=False,
+            error_code=connection.error_code,
+            error_message=connection.error_message,
+        )
+    return _WsResult(ok=True, result=connection.result)
+
+
+def _panel_exists(hass: HomeAssistant, url_path: str) -> bool | None:
+    """True, False, or None when the panel registry cannot be read."""
+    try:
+        return bool(frontend.async_panel_exists(hass, url_path))
+    except Exception:  # noqa: BLE001
+        _LOGGER.debug("Could not read frontend panels", exc_info=True)
         return None
-    return LovelaceRuntime(dashboards=lovelace_dashboards(hass))
 
 
-def _collection_has_url(collection: Any, url_path: str, url_path_key: str) -> bool:
-    if url_path in getattr(collection, "data", {}):
+async def _dashboard_listed(hass: HomeAssistant, url_path: str) -> bool | None:
+    """True when Lovelace already lists this url. None if the list command failed."""
+    listed = await async_call_websocket_command(hass, "lovelace/dashboards/list", {})
+    if not listed.ok or not isinstance(listed.result, list):
+        return None
+    return any(
+        isinstance(item, dict) and item.get("url_path") == url_path
+        for item in listed.result
+    )
+
+
+async def _dashboard_exists(hass: HomeAssistant, url_path: str) -> bool | None:
+    """True if a dashboard is already present. None if that cannot be known.
+
+    A positive answer from either the sidebar panel registry or
+    ``lovelace/dashboards/list`` is enough to leave the dashboard alone.
+    Creation is allowed only when the list command succeeds and does not
+    include this url.
+    """
+    panel = _panel_exists(hass, url_path)
+    listed = await _dashboard_listed(hass, url_path)
+    if panel is True or listed is True:
         return True
-    for item in collection.async_items():
-        if _lovelace_item_url_path(item, url_path_key) == url_path:
-            return True
-    return False
-
-
-def _dashboard_present(hass: HomeAssistant, url_path: str, url_path_key: str) -> bool:
-    if url_path in lovelace_dashboards(hass):
-        return True
-    raw = lovelace_root(hass)
-    if isinstance(raw, dict):
-        collection = raw.get("dashboards_collection")
-        if collection is not None and _collection_has_url(collection, url_path, url_path_key):
-            return True
-    store = hass.data.get(DOMAIN, {})
-    collection = store.get("_lovelace_dashboards_collection")
-    if collection is not None and _collection_has_url(collection, url_path, url_path_key):
-        return True
-    return False
+    if listed is False:
+        return False
+    return None
 
 
 async def _wait_for_grill_layout(
@@ -276,193 +383,127 @@ async def _wait_for_grill_layout(
     return resolve_grill_entities(hass, entry)
 
 
-async def _create_dashboard_storage(
-    hass: HomeAssistant,
-    url_path: str,
-    title: str,
-    config: dict[str, Any],
-) -> None:
-    from homeassistant.components.lovelace.const import (
-        CONF_SHOW_IN_SIDEBAR,
-        CONF_TITLE,
-        CONF_URL_PATH,
-    )
+async def async_install_dashboard(
+    hass: HomeAssistant, entry: ConfigEntry
+) -> dict[str, Any]:
+    """Create this controller's sidebar dashboard when it does not already exist.
 
-    if url_path in LEGACY_DASHBOARD_URL_PATHS:
-        return
-
-    if lovelace_root(hass) is None:
-        _LOGGER.debug("Lovelace is not initialized")
-        return
-
-    collection = await async_get_dashboards_collection(hass)
-    if collection is None:
-        _LOGGER.warning("Lovelace dashboard collection is not available")
-        return
-
-    if _dashboard_present(hass, url_path, CONF_URL_PATH):
-        _LOGGER.debug("Dashboard /%s already exists; not overwriting", url_path)
-        return
-
-    create_payload = {
-        CONF_URL_PATH: url_path,
-        CONF_TITLE: title,
-        "icon": "mdi:grill",
-        CONF_SHOW_IN_SIDEBAR: True,
-        "require_admin": False,
-    }
-    try:
-        item = await collection.async_create_item(create_payload)
-    except (HomeAssistantError, ValueError) as err:
-        _LOGGER.warning("Dashboard /%s was not created: %s", url_path, err)
-        return
-
-    _ensure_storage_board_registered(hass, item)
-
-    await hass.async_block_till_done(wait_background_tasks=True)
-    board = lovelace_board(hass, url_path)
-    if board is None:
-        return
-    try:
-        existing = await board.async_load(False)
-    except HomeAssistantError:
-        existing = None
-    if not existing or not existing.get("views"):
-        await board.async_save(config)
-        _LOGGER.info("Installed Lovelace dashboard /%s (%s)", url_path, title)
-
-
-async def async_ensure_recipes_view(
-    hass: HomeAssistant, url_path: str, display_name: str
-) -> None:
-    """Append Recipes view when dashboard exists but is missing it (never replace other views)."""
-    if url_path in LEGACY_DASHBOARD_URL_PATHS:
-        return
-    board = lovelace_board(hass, url_path)
-    if board is None:
-        return
-    try:
-        existing = await board.async_load(False)
-    except HomeAssistantError:
-        _LOGGER.debug("Could not load Lovelace config for /%s", url_path)
-        return
-    if has_recipes_view(existing):
-        return
-    views = list((existing or {}).get("views", []))
-    views.append(_recipes_view(display_name))
-    payload = {**(existing or {}), "views": views}
-    await board.async_save(payload)
-    _LOGGER.info("Added Recipes view to Lovelace dashboard /%s", url_path)
-
-
-async def async_ensure_dashboard_for_entry(hass: HomeAssistant, entry: ConfigEntry) -> None:
-    """Create per-controller sidebar dashboard when missing."""
-    if not entry.options.get(CONF_CREATE_DASHBOARD, DEFAULT_CREATE_DASHBOARD):
-        return
+    An existing dashboard, including one the user edited or cleared a view from,
+    is left unchanged. The initial layout is saved only for a dashboard this
+    call just created. Setup and renames do not call this.
+    """
     device_id = _device_id(entry)
     if not device_id:
-        return
-
+        return _result(
+            STATUS_MISSING_ENTITIES,
+            "",
+            "This controller has no device id yet.",
+        )
     url_path = dashboard_url_path(device_id)
+    unchanged = (
+        f"A dashboard already exists at /{url_path} and was left unchanged."
+    )
     if url_path in LEGACY_DASHBOARD_URL_PATHS:
-        return
-
-    if lovelace_root(hass) is None:
-        return
-
-    from homeassistant.components.lovelace.const import CONF_URL_PATH
-
-    if _dashboard_present(hass, url_path, CONF_URL_PATH):
-        display = _display_name(hass, entry)
-        title = dashboard_sidebar_title(display)
-        await async_update_dashboard_title(hass, entry, title)
-        await async_ensure_dashboard_assets(hass, entry, display)
-        await async_ensure_recipes_view(hass, url_path, display)
-        return
+        return _result(STATUS_EXISTS, url_path, unchanged)
+    if not _lovelace_commands_ready(hass):
+        return _result(
+            STATUS_UNAVAILABLE,
+            url_path,
+            "Lovelace is not available, so the dashboard was not created.",
+        )
+    exists = await _dashboard_exists(hass, url_path)
+    if exists is None:
+        return _result(
+            STATUS_UNAVAILABLE,
+            url_path,
+            "Lovelace is not available, so the dashboard was not created.",
+        )
+    if exists:
+        return _result(STATUS_EXISTS, url_path, unchanged)
 
     grill = await _wait_for_grill_layout(hass, entry)
     if grill is None:
-        _LOGGER.warning(
-            "Skipping dashboard for %s: required entities not registered",
-            device_id,
+        return _result(
+            STATUS_MISSING_ENTITIES,
+            url_path,
+            "Grill entities are not ready yet. Try again in a moment.",
         )
-        return
+    exists = await _dashboard_exists(hass, url_path)
+    if exists is None:
+        return _result(
+            STATUS_UNAVAILABLE,
+            url_path,
+            "Lovelace is not available, so the dashboard was not created.",
+        )
+    if exists:
+        return _result(STATUS_EXISTS, url_path, unchanged)
 
-    await async_ensure_dashboard_assets(hass, entry, grill.title)
     extras = build_extras_from_registry(hass, entry, grill)
-    title = dashboard_sidebar_title(grill.title)
     config = await async_build_dashboard_config(hass, grill, extras=extras)
-    await _create_dashboard_storage(hass, url_path, title, config)
+    title = dashboard_sidebar_title(grill.title)
+    created = await async_call_websocket_command(
+        hass,
+        "lovelace/dashboards/create",
+        {
+            "url_path": url_path,
+            "title": title,
+            "icon": "mdi:grill",
+            "show_in_sidebar": True,
+            "require_admin": False,
+        },
+    )
+    if not created.ok:
+        if await _dashboard_exists(hass, url_path):
+            return _result(STATUS_EXISTS, url_path, unchanged)
+        return _result(
+            STATUS_UNAVAILABLE,
+            url_path,
+            created.error_message or "Could not create the dashboard.",
+        )
+
+    saved = await async_call_websocket_command(
+        hass,
+        "lovelace/config/save",
+        {"url_path": url_path, "config": config},
+    )
+    if saved.ok:
+        _LOGGER.info("Installed Lovelace dashboard /%s (%s)", url_path, title)
+        return _result(
+            STATUS_CREATED,
+            url_path,
+            f"Installed the sidebar dashboard at /{url_path}.",
+        )
+
+    dashboard_id = url_path
+    if isinstance(created.result, dict) and created.result.get("id"):
+        dashboard_id = str(created.result["id"])
+    removed = await async_call_websocket_command(
+        hass,
+        "lovelace/dashboards/delete",
+        {"dashboard_id": dashboard_id},
+    )
+    if removed.ok:
+        _LOGGER.warning(
+            "Dashboard /%s layout was not saved; removed the empty dashboard",
+            url_path,
+        )
+        return _result(
+            STATUS_SAVE_FAILED,
+            url_path,
+            "The dashboard layout could not be saved. The new empty dashboard was removed. Try again.",
+        )
+    _LOGGER.warning(
+        "Dashboard /%s was created but the layout was not saved: %s",
+        url_path,
+        saved.error_message,
+    )
+    return _result(
+        STATUS_SAVE_FAILED,
+        url_path,
+        f"The dashboard at /{url_path} was created but the layout was not saved. "
+        "Delete that empty dashboard in Home Assistant and try again.",
+    )
 
 
-async def async_remove_dashboard_for_entry(hass: HomeAssistant, entry: ConfigEntry) -> None:
-    """Remove this controller's dashboard when the config entry is deleted."""
-    device_id = _device_id(entry)
-    if not device_id:
-        return
-    url_path = dashboard_url_path(device_id)
-    if url_path in LEGACY_DASHBOARD_URL_PATHS:
-        return
-
-    collection = await async_get_dashboards_collection(hass)
-    if collection is None or url_path not in collection.data:
-        return
-
-    try:
-        await collection.async_delete_item(url_path)
-        await async_unregister_storage_dashboard(hass, url_path)
-        _LOGGER.info("Removed Lovelace dashboard /%s", url_path)
-    except (HomeAssistantError, ValueError) as err:
-        _LOGGER.warning("Could not remove dashboard /%s: %s", url_path, err)
-
-
-async def async_update_dashboard_title(
-    hass: HomeAssistant, entry: ConfigEntry, title: str
-) -> None:
-    """Update sidebar title only (never card layout)."""
-    device_id = _device_id(entry)
-    if not device_id:
-        return
-    url_path = dashboard_url_path(device_id)
-    if url_path in LEGACY_DASHBOARD_URL_PATHS:
-        return
-
-    collection = await async_get_dashboards_collection(hass)
-    if collection is None or url_path not in collection.data:
-        return
-
-    from homeassistant.components.lovelace.const import CONF_TITLE
-
-    item = collection.data[url_path]
-    current = item.get(CONF_TITLE) if isinstance(item, dict) else getattr(item, CONF_TITLE, None)
-    if current == title:
-        return
-
-    try:
-        await collection.async_update_item(url_path, {CONF_TITLE: title})
-    except (HomeAssistantError, ValueError) as err:
-        _LOGGER.debug("Dashboard title update for /%s skipped: %s", url_path, err)
-
-
-def async_schedule_dashboard(hass: HomeAssistant, entry: ConfigEntry) -> None:
-    """Ensure Lovelace is loaded before creating this entry's dashboard."""
-
-    async def _run() -> None:
-        await async_ensure_dashboard_for_entry(hass, entry)
-
-    @callback
-    def _when_lovelace_loaded(event) -> None:
-        if event.data.get("component") != "lovelace":
-            return
-        hass.async_create_task(_run())
-
-    if "lovelace" in hass.config.components:
-        hass.async_create_task(_run())
-        return
-
-    hass.bus.async_listen_once("homeassistant_component_loaded", _when_lovelace_loaded)
-
-
-# Re-export for tests / registry migration helpers
 def entity_registry_key(device_id: str, unique_id: str | None) -> str | None:
     return entity_key_from_unique_id(device_id, unique_id)

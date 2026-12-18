@@ -4,10 +4,17 @@ from __future__ import annotations
 
 from homeassistant.components.select import SelectEntity, SelectEntityDescription
 from homeassistant.config_entries import ConfigEntry
+from homeassistant.const import EntityCategory
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
+from homeassistant.helpers.restore_state import RestoreEntity
 
-from .const import COOK_MODE_OPTIONS, DOMAIN, P_LEVEL_OPTIONS
+from .const import (
+    COOK_MODE_OPTIONS,
+    DASHBOARD_THEME_OPTIONS,
+    DOMAIN,
+    P_LEVEL_OPTIONS,
+)
 from .coordinator import ChainSmokerCoordinator
 from .entity import ChainSmokerEntity, apply_chain_smoker_entity_id
 from .protocol import build_command
@@ -22,9 +29,10 @@ async def async_setup_entry(
     entities = [
         ChainSmokerCookModeSelect(coordinator),
         ChainSmokerPLevelSelect(coordinator),
+        ChainSmokerDashboardThemeSelect(coordinator),
     ]
-    apply_chain_smoker_entity_id(entities[0], "select")
-    apply_chain_smoker_entity_id(entities[1], "select")
+    for entity in entities:
+        apply_chain_smoker_entity_id(entity, "select")
     async_add_entities(entities)
 
 
@@ -77,3 +85,42 @@ class ChainSmokerPLevelSelect(ChainSmokerEntity, SelectEntity):
 
     async def async_select_option(self, option: str) -> None:
         await self.coordinator.async_send(build_command(p_level=option))
+
+
+class ChainSmokerDashboardThemeSelect(ChainSmokerEntity, RestoreEntity, SelectEntity):
+    """Modern or Classic layout for this controller's dashboard.
+
+    Stored by Home Assistant like any other select. It does not send a grill command.
+    """
+
+    _attr_translation_key = "dashboard_theme"
+    _attr_options = list(DASHBOARD_THEME_OPTIONS)
+    _attr_icon = "mdi:palette-outline"
+    _attr_entity_category = EntityCategory.CONFIG
+    _attr_current_option = DASHBOARD_THEME_OPTIONS[0]
+
+    def __init__(self, coordinator: ChainSmokerCoordinator) -> None:
+        super().__init__(
+            coordinator,
+            SelectEntityDescription(
+                key="dashboard_theme",
+                translation_key="dashboard_theme",
+                entity_category=EntityCategory.CONFIG,
+            ),
+        )
+
+    @property
+    def available(self) -> bool:
+        return True
+
+    async def async_added_to_hass(self) -> None:
+        await super().async_added_to_hass()
+        last = await self.async_get_last_state()
+        if last is not None and last.state in DASHBOARD_THEME_OPTIONS:
+            self._attr_current_option = last.state
+
+    async def async_select_option(self, option: str) -> None:
+        if option not in DASHBOARD_THEME_OPTIONS:
+            return
+        self._attr_current_option = option
+        self.async_write_ha_state()

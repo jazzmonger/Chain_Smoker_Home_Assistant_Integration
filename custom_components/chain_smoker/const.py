@@ -48,9 +48,10 @@ MQTT_SUPERVISOR_INTERVAL_S = 5
 # Grill publishes cst/live about every 5s (see kLocalMqttLiveIntervalMs).
 LIVE_SNAPSHOT_MAX_AGE_S = 15
 
-# Lovelace storage dashboard (see dashboard.py).
-CONF_CREATE_DASHBOARD = "create_dashboard"
-DEFAULT_CREATE_DASHBOARD = True
+# Dashboard theme select (Modern / Classic). Values match the Lovelace template.
+DASHBOARD_THEME_MODERN = "Modern"
+DASHBOARD_THEME_CLASSIC = "Classic"
+DASHBOARD_THEME_OPTIONS = (DASHBOARD_THEME_MODERN, DASHBOARD_THEME_CLASSIC)
 
 CONF_PORTAL_EMAIL = "portal_email"
 CONF_PORTAL_PASSWORD = "portal_password"

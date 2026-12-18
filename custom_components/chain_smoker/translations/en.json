@@ -50,8 +50,10 @@
         }
       },
       "dashboard": {
+        "title": "Lovelace dashboard",
+        "description": "Installs a sidebar dashboard for this controller. If that dashboard already exists, it is left unchanged.",
         "data": {
-          "create_dashboard": "Create a CS-controller-name sidebar dashboard on setup (url /cs-id)"
+          "install_dashboard": "Install the sidebar dashboard now"
         }
       },
       "portal_account": {
@@ -70,7 +72,40 @@
       "invalid_auth": "Invalid email or password.",
       "needs_verification": "Confirm your email on the portal, then try again.",
       "cannot_reach": "Could not reach the portal.",
-      "portal_error": "Portal sign-in failed."
+      "portal_error": "Portal sign-in failed.",
+      "missing_entities": "The grill entities are not ready yet. Try again in a moment.",
+      "unavailable": "Lovelace is not available, so the dashboard was not created.",
+      "save_failed": "The dashboard layout could not be saved. Try again."
+    },
+    "abort": {
+      "dashboard_installed": "Installed the sidebar dashboard at /{url_path}.",
+      "dashboard_exists": "A dashboard is already at /{url_path}. It was left unchanged."
+    }
+  },
+  "services": {
+    "adjust_setpoint": {
+      "name": "Adjust setpoint",
+      "description": "Step a setpoint number up or down using that entity's step, minimum, and maximum.",
+      "fields": {
+        "entity_id": {
+          "name": "Setpoint",
+          "description": "Number entity to adjust."
+        },
+        "direction": {
+          "name": "Direction",
+          "description": "up raises the setpoint by one step. down lowers it by one step."
+        }
+      }
+    },
+    "install_dashboard": {
+      "name": "Install dashboard",
+      "description": "Create this controller's sidebar dashboard if that url does not already exist. A dashboard that is already there is left unchanged.",
+      "fields": {
+        "entry_id": {
+          "name": "Controller",
+          "description": "Config entry to install a dashboard for. Optional when only one controller is set up."
+        }
+      }
     }
   },
   "entity": {
@@ -90,7 +125,13 @@
       "meat_probe_2": { "name": "Meat probe 2" },
       "meat_probe_3": { "name": "Meat probe 3" },
       "meat_probe_4": { "name": "Meat probe 4" },
-      "portal_account": { "name": "Portal account" },
+      "portal_account": {
+        "name": "Portal account",
+        "state": {
+          "signed_in": "Signed in",
+          "signed_out": "Signed out"
+        }
+      },
       "portal_last_sync": { "name": "Last portal sync" }
     },
     "binary_sensor": {
@@ -108,7 +149,8 @@
     },
     "select": {
       "cook_mode": { "name": "Cook mode" },
-      "p_select": { "name": "P select" }
+      "p_select": { "name": "P select" },
+      "dashboard_theme": { "name": "Dashboard theme" }
     },
     "switch": {
       "system_on_off": { "name": "System on/off" },

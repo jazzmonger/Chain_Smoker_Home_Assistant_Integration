@@ -45,6 +45,11 @@ def entity_key_from_unique_id(device_id: str, unique_id: str | None) -> str | No
     return unique_id[len(prefix) :]
 
 
+def dashboard_theme_entity_id(hex_suffix: str) -> str:
+    """Select entity that stores Modern vs Classic for one controller dashboard."""
+    return f"select.chain_smoker_{hex_suffix.lower()}_dashboard_theme"
+
+
 def dashboard_url_path(device_id: str) -> str:
     """Per-controller Lovelace url_path (must contain a hyphen)."""
     return f"cs-{controller_hex_suffix(device_id)}"

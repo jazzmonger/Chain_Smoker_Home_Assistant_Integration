@@ -18,6 +18,11 @@ from .const import (
 _LOGGER = logging.getLogger(__name__)
 
 
+def _path_is_file(path: str) -> bool:
+    """True when path is a file. Run via async_add_executor_job."""
+    return Path(path).is_file()
+
+
 def _read_panel_build_id(panel_dir: Path) -> str:
     """Build id written by build-ha-panel-web.sh (cache-busts the iframe URL)."""
     try:
@@ -53,7 +58,7 @@ def _remove_tuning_sidebar_panel(hass: HomeAssistant) -> None:
 
 async def _panel_available(hass: HomeAssistant) -> bool:
     panel_dir = Path(__file__).resolve().parent / "www" / "panel"
-    return (panel_dir / "index.html").is_file()
+    return await hass.async_add_executor_job(_path_is_file, str(panel_dir / "index.html"))
 
 
 async def async_register_panel(hass: HomeAssistant) -> None:
@@ -84,7 +89,10 @@ async def async_register_panel(hass: HomeAssistant) -> None:
             store["panel_static_registered"] = True
         build_id = await hass.async_add_executor_job(_read_panel_build_id, panel_dir)
         frame_name = "ha_panel_frame.html"
-        if not (panel_dir / frame_name).is_file():
+        frame_ready = await hass.async_add_executor_job(
+            _path_is_file, str(panel_dir / frame_name)
+        )
+        if not frame_ready:
             frame_name = "index.html"
         panel_url = f"{PANEL_STATIC_URL}/{frame_name}"
         if build_id:

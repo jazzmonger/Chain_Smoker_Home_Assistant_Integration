@@ -1,0 +1,130 @@
+name: Release
+
+on:
+  release:
+    types: [published]
+  push:
+    tags:
+      # Existing releases are tagged 2.5.22, without a v prefix.
+      - "*.*.*"
+      - "v*.*.*"
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag to attach chain_smoker.zip to, for example 2.5.23"
+        required: false
+        type: string
+
+permissions:
+  contents: write
+
+concurrency:
+  group: chain-smoker-release-${{ github.event.release.tag_name || inputs.tag || github.ref_name }}
+  cancel-in-progress: false
+
+jobs:
+  package:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Resolve release tag
+        id: tag
+        env:
+          RELEASE_TAG: ${{ github.event.release.tag_name }}
+          INPUT_TAG: ${{ inputs.tag }}
+          REF: ${{ github.ref }}
+          REF_NAME: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          tag="${RELEASE_TAG:-}"
+          if [[ -z "$tag" ]]; then
+            tag="${INPUT_TAG:-}"
+          fi
+          if [[ -z "$tag" && "$REF" == refs/tags/* ]]; then
+            tag="$REF_NAME"
+          fi
+          if [[ -n "$tag" ]]; then
+            echo "name=$tag" >> "$GITHUB_OUTPUT"
+          fi
+          echo "Release tag: ${tag:-<none>}"
+
+      - name: Skip when this release already has the zip
+        id: already
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ steps.tag.outputs.name }}
+        run: |
+          set -euo pipefail
+          if [[ -z "$TAG" ]]; then
+            echo "skip=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          if ! gh release view "$TAG" >/dev/null 2>&1; then
+            echo "skip=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          found="$(gh release view "$TAG" --json assets --jq '.assets | map(.name) | index("chain_smoker.zip")')"
+          if [[ "$found" != "null" ]]; then
+            echo "chain_smoker.zip is already attached to $TAG"
+            echo "skip=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "skip=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Checkout
+        if: steps.already.outputs.skip != 'true'
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ steps.tag.outputs.name || github.sha }}
+
+      - name: Flutter 3.50.3
+        if: steps.already.outputs.skip != 'true'
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: "3.50.3"
+          cache: true
+
+      - name: Build HA panel
+        if: steps.already.outputs.skip != 'true'
+        run: apps/cst_1pot/scripts/build-ha-panel-web.sh
+
+      - name: Package chain_smoker.zip
+        if: steps.already.outputs.skip != 'true'
+        run: |
+          set -euo pipefail
+          (
+            cd custom_components/chain_smoker
+            zip -r "$GITHUB_WORKSPACE/chain_smoker.zip" . \
+              -x '*__pycache__*' '*.pyc'
+          )
+          unzip -Z1 chain_smoker.zip | grep -qx 'manifest.json'
+          unzip -Z1 chain_smoker.zip | grep -qx '__init__.py'
+          unzip -Z1 chain_smoker.zip | grep -qx 'www/panel/index.html'
+          unzip -Z1 chain_smoker.zip | grep -qx 'www/panel/ha_panel_frame.html'
+          unzip -Z1 chain_smoker.zip | grep -qx 'www/panel/build_id.txt'
+          if unzip -Z1 chain_smoker.zip | grep -q 'apps/cst_1pot/'; then
+            echo "chain_smoker.zip must not contain the Flutter toolchain" >&2
+            exit 1
+          fi
+
+      - name: Upload workflow artifact
+        if: steps.already.outputs.skip != 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: chain_smoker.zip
+          path: chain_smoker.zip
+
+      - name: Attach chain_smoker.zip to the GitHub release
+        if: steps.already.outputs.skip != 'true' && steps.tag.outputs.name != ''
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ steps.tag.outputs.name }}
+        run: |
+          set -euo pipefail
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" chain_smoker.zip --clobber
+          else
+            gh release create "$TAG" chain_smoker.zip \
+              --title "$TAG" \
+              --notes "Chain Smoker ${TAG}. The panel in chain_smoker.zip is built from apps/cst_1pot in this tag."
+          fi

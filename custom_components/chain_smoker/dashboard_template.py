@@ -13,7 +13,7 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers import entity_registry as er
 
 from .dashboard import GrillEntities, resolve_entity_id
-from .dashboard_assets import SCRIPT_ENTITY_ID, theme_helper_entity_id
+from .entity_ids import dashboard_theme_entity_id
 
 _REF_DEVICE_HEX = "ce9d64"
 _REF_DISPLAY = "Jeff's Traeger"
@@ -60,7 +60,6 @@ def _collect_present_entity_ids(
         grill.auger,
         grill.hotrod,
         theme_entity,
-        SCRIPT_ENTITY_ID,
     }
     if grill.firepot:
         ids.add(grill.firepot)
@@ -85,11 +84,11 @@ def _replace_in_obj(
     """Deep copy with string substitution for names and entity ids."""
     if isinstance(obj, str):
         text = obj
-        text = text.replace(REF_ENTITY_PREFIX, f"chain_smoker_{hex_suffix}")
         text = text.replace(
             f"input_select.chain_smoker_{_REF_DEVICE_HEX}_dashboard_theme",
             theme_entity,
         )
+        text = text.replace(REF_ENTITY_PREFIX, f"chain_smoker_{hex_suffix}")
         text = text.replace(_REF_DISPLAY, grill.title)
         text = text.replace("JEFF'S TRAEGER", grill.title.upper())
         text = text.replace(_REF_HEX_TAG, f"CS-{hex_suffix.upper()}")
@@ -201,7 +200,7 @@ def _assemble_dashboard_config(
     extras: dict[str, str] | None = None,
 ) -> dict[str, Any]:
     hex_suffix = hex_suffix or hex_suffix_from_grill(grill)
-    theme_entity = theme_entity or theme_helper_entity_id(hex_suffix)
+    theme_entity = theme_entity or dashboard_theme_entity_id(hex_suffix)
     extra_map = extras or {}
 
     views = copy.deepcopy(views)

@@ -1,0 +1,25 @@
+adjust_setpoint:
+  fields:
+    entity_id:
+      required: true
+      selector:
+        entity:
+          domain: number
+      example: number.chain_smoker_ce9d64_smoker_set_temperature
+    direction:
+      required: true
+      selector:
+        select:
+          options:
+            - up
+            - down
+      example: up
+
+install_dashboard:
+  fields:
+    entry_id:
+      required: false
+      selector:
+        config_entry:
+          integration: chain_smoker
+      example: abc123def456
