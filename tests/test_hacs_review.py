@@ -134,7 +134,28 @@ class HacsReviewTests(unittest.TestCase):
         self.assertEqual(hacs["filename"], "chain_smoker.zip")
         self.assertFalse(hacs["content_in_root"])
         workflows = sorted(path.name for path in (ROOT / ".github" / "workflows").iterdir())
-        self.assertEqual(workflows, ["hassfest.yaml", "validate.yaml"])
+        self.assertEqual(workflows, ["hassfest.yaml", "release.yaml", "validate.yaml"])
+        validate = (ROOT / ".github" / "workflows" / "validate.yaml").read_text(encoding="utf-8")
+        self.assertNotIn("ignore:", validate)
+        release = (ROOT / ".github" / "workflows" / "release.yaml").read_text(encoding="utf-8")
+        self.assertIn('flutter-version: "3.50.3"', release)
+        self.assertIn("channel: stable", release)
+        self.assertIn("apps/cst_1pot/scripts/build-ha-panel-web.sh", release)
+        self.assertNotIn("pub upgrade", release)
+        self.assertNotIn("--wasm", release)
+        self.assertIn("chain_smoker.zip", release)
+        self.assertIn('"*.*.*"', release)
+        panel_script = (ROOT / "apps" / "cst_1pot" / "scripts" / "build-ha-panel-web.sh").read_text(
+            encoding="utf-8"
+        )
+        self.assertIn('--base-href "/chain_smoker_panel/"', panel_script)
+        self.assertIn("lib/ha_panel_main.dart", panel_script)
+        self.assertIn("esphome_link_ha_panel.dart", panel_script)
+        self.assertIn("build_id.txt", panel_script)
+        self.assertTrue(
+            (ROOT / "apps" / "cst_1pot" / "scripts" / "build-ha-panel-web.sh").stat().st_mode
+            & 0o111
+        )
 
     def test_services_are_described(self) -> None:
         strings = json.loads((COMPONENT / "strings.json").read_text(encoding="utf-8"))

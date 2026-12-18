@@ -20,10 +20,11 @@ Cook commands and live `cst/live` snapshots go through Home Assistant’s authen
 
 ### Build the Flutter bundle
 
-On a Mac with Flutter (e.g. office Mini):
+The panel source is `apps/cst_1pot/`. Publishing a GitHub release tagged like `2.5.23` (no `v` prefix; `v2.5.23` also works) runs `.github/workflows/release.yaml`. That workflow pins Flutter 3.50.3, runs `apps/cst_1pot/scripts/build-ha-panel-web.sh`, and attaches `chain_smoker.zip` to the release. Compiled files under `custom_components/chain_smoker/www/panel/` are not committed.
+
+To build locally with Flutter 3.50.3:
 
 ```bash
-cd /path/to/CST1Pot
 ./apps/cst_1pot/scripts/build-ha-panel-web.sh
 ```
 
