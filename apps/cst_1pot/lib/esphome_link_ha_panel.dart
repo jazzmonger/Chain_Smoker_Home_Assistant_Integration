@@ -538,12 +538,19 @@ class EsphomeLink {
       );
     }
     Map<String, dynamic>? catalog;
+    final catalogDeviceId = (_registryDeviceId ?? '').trim().isNotEmpty
+        ? _registryDeviceId!.trim()
+        : s0.lanHostname.trim();
     try {
       final resp = await _ws.sendCommand(
         'chain_smoker/firmware_latest',
         extra: <String, dynamic>{
           'hw_revision': hw,
           if (refreshPortal) 'cache_bust': true,
+          if (_entryId != null && _entryId!.isNotEmpty) 'entry_id': _entryId,
+          if (catalogDeviceId.isNotEmpty &&
+              catalogDeviceId.toLowerCase().startsWith('cst1pot-'))
+            'device_id': catalogDeviceId,
         },
       );
       final result = resp['result'];

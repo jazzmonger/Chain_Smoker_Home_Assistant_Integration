@@ -7,6 +7,7 @@ import re
 import logging
 from dataclasses import dataclass
 from typing import Any
+from urllib.parse import urlencode
 
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
@@ -195,11 +196,21 @@ def firmware_latest_url(
     *,
     portal_url: str | None = None,
     cache_bust: bool = False,
+    device_id: str | None = None,
+    cache_bust_ms: int | None = None,
 ) -> str:
     base = (portal_url or DEFAULT_PORTAL_URL).rstrip("/")
     url = f"{base}/api/firmware/{hw_revision}/latest.json"
-    if cache_bust:
-        url = f"{url}?_t=1"
+    params: dict[str, str] = {}
+    did = (device_id or "").strip()
+    if did:
+        params["device_id"] = did
+    if cache_bust_ms is not None:
+        params["_"] = str(int(cache_bust_ms))
+    elif cache_bust:
+        params["_t"] = "1"
+    if params:
+        url = f"{url}?{urlencode(params)}"
     return url
 
 
@@ -217,18 +228,26 @@ async def async_portal_fetch_firmware_latest(
     hw_revision: str,
     portal_url: str | None = None,
     cache_bust: bool = False,
+    device_id: str | None = None,
 ) -> PortalFirmwareResult:
     """Public firmware catalog for one board revision. No portal login."""
     hw = normalize_firmware_hw_revision(hw_revision)
     if hw is None:
         return PortalFirmwareResult(ok=False, error="Unknown hardware revision")
-    url = firmware_latest_url(hw, portal_url=portal_url, cache_bust=cache_bust)
     if cache_bust:
         # Unique query so a mid-session publish is not served from a cached body.
         import time
 
-        url = firmware_latest_url(hw, portal_url=portal_url, cache_bust=False)
-        url = f"{url}?_={int(time.time() * 1000)}"
+        url = firmware_latest_url(
+            hw,
+            portal_url=portal_url,
+            device_id=device_id,
+            cache_bust_ms=int(time.time() * 1000),
+        )
+    else:
+        url = firmware_latest_url(
+            hw, portal_url=portal_url, cache_bust=False, device_id=device_id
+        )
     session = async_get_clientsession(hass)
     try:
         async with session.get(
