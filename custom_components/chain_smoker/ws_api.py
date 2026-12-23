@@ -31,6 +31,50 @@ from .recipes_store import async_get_recipes_store, catalog_payload
 _LOGGER = logging.getLogger(__name__)
 
 
+def _firmware_catalog_device_id_for_entry(
+    hass: HomeAssistant, entry: ConfigEntry
+) -> str | None:
+    """Controller id used for per-device firmware channel lookups."""
+    coordinator: ChainSmokerCoordinator | None = hass.data.get(DOMAIN, {}).get(
+        entry.entry_id
+    )
+    candidates: list[Any] = []
+    if coordinator is not None:
+        candidates.append(coordinator.device_id)
+        data = coordinator.data if isinstance(coordinator.data, dict) else {}
+        candidates.append(data.get("device_id"))
+    candidates.append(entry.unique_id)
+    for raw in candidates:
+        did = str(raw or "").strip()
+        if did:
+            return did
+    return None
+
+
+def resolve_firmware_catalog_device_id(
+    hass: HomeAssistant, msg: dict[str, Any]
+) -> str | None:
+    """Pick the grill whose portal firmware channel should be loaded.
+
+    Prefer an explicit WebSocket ``device_id``. Otherwise use the matching
+    config entry (``entry_id``) and its live snapshot / unique id. When the
+    panel omits both fields, a single configured grill is unambiguous.
+    """
+    explicit = str(msg.get("device_id") or "").strip()
+    if explicit:
+        return explicit
+    entry_id = str(msg.get("entry_id") or "").strip()
+    if entry_id:
+        entry = hass.config_entries.async_get_entry(entry_id)
+        if entry is None or entry.domain != DOMAIN:
+            return None
+        return _firmware_catalog_device_id_for_entry(hass, entry)
+    entries = list(hass.config_entries.async_entries(DOMAIN))
+    if len(entries) == 1:
+        return _firmware_catalog_device_id_for_entry(hass, entries[0])
+    return None
+
+
 def _grill_row(hass: HomeAssistant, entry: ConfigEntry) -> dict[str, Any]:
     """One config entry row for list_grills (loaded, offline, or not yet ready)."""
     coordinator: ChainSmokerCoordinator | None = hass.data.get(DOMAIN, {}).get(
@@ -446,6 +490,8 @@ def async_setup(hass: HomeAssistant) -> None:
             vol.Required("type"): "chain_smoker/firmware_latest",
             vol.Required("hw_revision"): str,
             vol.Optional("cache_bust", default=False): bool,
+            vol.Optional("device_id"): str,
+            vol.Optional("entry_id"): str,
         }
     )
     @websocket_api.async_response
@@ -455,8 +501,9 @@ def async_setup(hass: HomeAssistant) -> None:
         """Read-only portal catalog for the firmware page. Never flashes."""
         hw = str(msg.get("hw_revision") or "")
         bust = bool(msg.get("cache_bust"))
+        device_id = resolve_firmware_catalog_device_id(hass, msg)
         result = await async_portal_fetch_firmware_latest(
-            hass, hw_revision=hw, cache_bust=bust
+            hass, hw_revision=hw, cache_bust=bust, device_id=device_id
         )
         if not result.ok or result.catalog is None:
             connection.send_error(
