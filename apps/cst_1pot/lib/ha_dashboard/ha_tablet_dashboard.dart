@@ -2,6 +2,8 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
+import '../all_temps_palette.dart';
+import '../all_temps_probe_identity.dart';
 import '../all_temps_series_catalog.dart';
 import '../all_temps_time_windows.dart';
 import '../all_temps_vps_sync.dart';
@@ -13,8 +15,10 @@ import '../ha/ha_alerts_settings_api.dart';
 import '../models/device_state.dart';
 import '../portal_api.dart';
 import '../temp_history.dart';
+import '../temp_units.dart';
 import '../temps_series_look.dart';
 import '../widgets/all_temps_series_chip.dart';
+import '../widgets/all_temps_series_menu.dart';
 import '../widgets/temps_series_edit_dialog.dart';
 import 'ha_tablet_control.dart';
 import 'ha_tablet_graph.dart';
@@ -404,65 +408,198 @@ class _HaTabletDashboardState extends State<HaTabletDashboard> {
     await AppSetupStore.saveTempsAlerts(deviceId, _alerts);
   }
 
-  Future<void> _openProbePicker() async {
+  String _menuLabel(String key, String fallback) {
+    if (key == 'chamber' || key == 'firepot' || key == 'set') return fallback;
+    if (isControllerMeatProbeKey(key)) {
+      return internalProbeLabel(key, _probeNames);
+    }
+    final clean = sanitizeInternalProbeName(_probeNames[key] ?? '');
+    return clean ?? fallback;
+  }
+
+  String _menuReading(String key) {
     final s = _state;
-    final probes = _probeEntries(s);
-    await showDialog<void>(
+    double? temp;
+    if (key == 'chamber') {
+      temp = s.chamberF;
+    } else if (key == 'firepot') {
+      temp = s.firepotF;
+    } else if (key == 'set') {
+      temp = s.setpointF;
+    } else {
+      for (final entry in _catalog(s)) {
+        if (historyKeyForCatalogEntry(entry) != key) continue;
+        temp = entry.live?.tempF;
+        break;
+      }
+    }
+    if (temp == null || !temp.isFinite) return '--';
+    return TempUnits.format(temp, s.unitsFahrenheit);
+  }
+
+  List<AllTempsPaletteRow> _menuRows() {
+    final s = _state;
+    final catalog = _catalog(s);
+    final includeFirepot = widget.link.viewOnly ? s.firepotTc : true;
+    return [
+      for (final row in buildAllTempsMenuRows(
+        catalog: catalog,
+        includeFirepot: includeFirepot,
+      ))
+        AllTempsPaletteRow(
+          key: row.key,
+          label: _menuLabel(row.key, row.label),
+          catalog: row.catalog,
+          source: row.source,
+          reading: _menuReading(row.key),
+        ),
+    ];
+  }
+
+  Set<String> _pickerPalette() {
+    final out = Set<String>.from(_palette);
+    if (_enabled.contains('chamber')) out.add('chamber');
+    if (_enabled.contains('set')) out.add('set');
+    if (_enabled.contains('firepot')) out.add('firepot');
+    return out;
+  }
+
+  Set<String> _pickerAlertOn() {
+    return {
+      for (final entry in _alerts.entries)
+        if (entry.value.on &&
+            entry.key != 'chamber' &&
+            entry.key != 'firepot' &&
+            entry.key != 'set')
+          entry.key,
+      if (widget.link.capabilities.embedded)
+        for (var i = 0; i < widget.link.tempsAlertsLive.length && i < 4; i++)
+          if (widget.link.tempsAlertsLive[i]) 'local:meat${i + 1}',
+    };
+  }
+
+  void _setPickerPalette(String key, bool inPalette) {
+    setState(() {
+      final nextPalette = AllTempsProbeIdentity.withPaletteKey(
+        _palette,
+        key,
+        included: inPalette,
+      );
+      _palette
+        ..clear()
+        ..addAll(nextPalette);
+      final nextEnabled = AllTempsProbeIdentity.withPaletteKey(
+        _enabled,
+        key,
+        included: inPalette,
+      );
+      _enabled
+        ..clear()
+        ..addAll(nextEnabled);
+    });
+    unawaited(_savePalette());
+  }
+
+  Future<void> _editPickerKey(String key) async {
+    var fallback = key;
+    var base = HaTabletTheme.gold;
+    if (key == 'chamber') {
+      fallback = 'Chamber';
+      base = HaTabletTheme.gold;
+    } else if (key == 'firepot') {
+      fallback = 'Fire';
+      base = HaTabletTheme.fire;
+    } else if (key == 'set') {
+      fallback = 'Set';
+      base = HaTabletTheme.setGray;
+    } else if (isControllerMeatProbeKey(key)) {
+      fallback = internalProbeLabel(key, const {});
+      final ix = controllerMeatProbeSlots.indexWhere((slot) => slot.$1 == key);
+      base = _probeFallback[ix >= 0 ? ix % _probeFallback.length : 0];
+    } else {
+      for (final entry in _catalog(_state)) {
+        if (historyKeyForCatalogEntry(entry) != key) continue;
+        fallback = entry.label;
+        base = entry.color ?? _probeFallback[0];
+        break;
+      }
+    }
+    await _editKey(key, fallback, base);
+  }
+
+  Future<void> _refreshPickerPortal(
+    void Function(void Function()) setLocal,
+    void Function(bool busy) setBusy,
+  ) async {
+    if (!widget.link.capabilities.probeFeed || _demoOn) return;
+    setBusy(true);
+    setLocal(() {});
+    var ok = false;
+    try {
+      ok = await widget.vpsSync.refreshNow(forceRefresh: true);
+    } finally {
+      setBusy(false);
+      if (mounted) {
+        setState(() {});
+        setLocal(() {});
+      }
+    }
+    if (!mounted || ok) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(
+        content: Text(
+          'Could not refresh from the online portal. Sign in under Settings and check the active controller.',
+        ),
+      ),
+    );
+  }
+
+  Future<void> _openProbePicker() async {
+    var refreshing = false;
+    await showGeneralDialog<void>(
       context: context,
-      builder: (ctx) {
-        return AlertDialog(
-          backgroundColor: HaTabletTheme.card,
-          title: const Text('Add probes'),
-          content: SizedBox(
-            width: 360,
-            child: probes.isEmpty
-                ? const Text('No temperature probes are reporting yet.')
-                : StatefulBuilder(
-                    builder: (ctx, setLocal) {
-                      return ListView(
-                        shrinkWrap: true,
-                        children: [
-                          for (final e in probes)
-                            CheckboxListTile(
-                              value: _palette.contains(
-                                    historyKeyForCatalogEntry(e),
-                                  ) ||
-                                  _enabled.contains(
-                                    historyKeyForCatalogEntry(e),
-                                  ),
-                              title: Text(_labelFor(e)),
-                              subtitle: Text(
-                                haTabletTempWithUnit(
-                                  e.live?.tempF,
-                                  s.unitsFahrenheit,
+      barrierDismissible: true,
+      barrierLabel: 'All Temps',
+      barrierColor: const Color(0x59000000),
+      pageBuilder: (ctx, _, _) {
+        return StatefulBuilder(
+          builder: (ctx, setLocal) {
+            return SafeArea(
+              child: Align(
+                alignment: Alignment.topCenter,
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 44, 16, 16),
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 420),
+                    child: AllTempsSeriesMenuPanel(
+                      rows: _menuRows(),
+                      inPalette: _pickerPalette(),
+                      alertOn: _pickerAlertOn(),
+                      onSetInPalette: (key, inPalette) {
+                        _setPickerPalette(key, inPalette);
+                        setLocal(() {});
+                      },
+                      onRenameInternal: (key) {
+                        unawaited(_editPickerKey(key).then((_) {
+                          if (ctx.mounted) setLocal(() {});
+                        }));
+                      },
+                      onClose: () => Navigator.pop(ctx),
+                      onRefresh: _demoOn
+                          ? null
+                          : () => unawaited(
+                                _refreshPickerPortal(
+                                  setLocal,
+                                  (busy) => refreshing = busy,
                                 ),
                               ),
-                              onChanged: (on) {
-                                final key = historyKeyForCatalogEntry(e);
-                                setState(() {
-                                  if (on == true) {
-                                    _palette.add(key);
-                                    _enabled.add(key);
-                                  } else {
-                                    _palette.remove(key);
-                                    _enabled.remove(key);
-                                  }
-                                });
-                                setLocal(() {});
-                                unawaited(_savePalette());
-                              },
-                            ),
-                        ],
-                      );
-                    },
+                      refreshBusy: refreshing,
+                    ),
                   ),
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(ctx),
-              child: const Text('Done'),
-            ),
-          ],
+                ),
+              ),
+            );
+          },
         );
       },
     );
