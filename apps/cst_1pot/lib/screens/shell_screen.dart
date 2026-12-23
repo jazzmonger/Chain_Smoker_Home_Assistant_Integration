@@ -18,6 +18,8 @@ import '../home_assistant_link.dart';
 import '../all_temps_vps_sync.dart';
 import '../widgets/grill_firmware_alert_banner.dart';
 import '../widgets/lan_connection_banner.dart';
+import '../ha_dashboard/ha_tablet_dashboard.dart';
+import '../ha_dashboard/ha_tablet_metrics.dart';
 import '../widgets/embed_layout.dart';
 import '../widgets/shell_bottom_nav.dart';
 import '../widgets/shell_grill_status_bar.dart';
@@ -423,6 +425,79 @@ class _ShellScreenState extends State<ShellScreen> {
     );
   }
 
+  Widget _phoneHome() {
+    return HomeScreen(
+      link: widget.link,
+      demo: widget.demo,
+      vpsSync: _vpsSync,
+      onOpenConnect:
+          widget.link.capabilities.wifiProvision ? _openConnect : null,
+      onReconfigure: widget.onReconfigure,
+      onSwitchController: widget.onSwitchController,
+      onAddController: widget.onAddController,
+      onPairController: widget.onPairController,
+      onManageControllers: widget.link.capabilities.controllerPicker
+          ? _openManageControllers
+          : null,
+    );
+  }
+
+  Widget _tempsTab() {
+    return TempsTabScreen(
+      link: widget.link,
+      demo: widget.demo,
+      vpsSync: _vpsSync,
+      visible: _tab == 1,
+      listView: _tempsList,
+    );
+  }
+
+  Widget _recipesTab() {
+    return RecipesTabNavigator(
+      link: widget.link,
+      demo: widget.demo,
+      navigatorKey: _recipesNavKey,
+      enablePortalRecipes: widget.link.capabilities.portalRecipes,
+      haRecipesEntryId:
+          widget.link.capabilities.haRecipes ? widget.link.haEntryId : null,
+      onRecipeStarted: () => setState(() => _tab = 0),
+    );
+  }
+
+  Widget _settingsTab() {
+    return SettingsTab(
+      link: widget.link,
+      homeAssistant: widget.homeAssistant,
+      demo: widget.demo,
+      navigatorKey: _settingsNavKey,
+      onReprovision: widget.onReprovision,
+      onPairAgain: widget.onPairAgain,
+      onAddController: widget.onAddController,
+      onPairController: widget.onPairController,
+      onFactoryResetComplete: widget.onFactoryResetComplete,
+      onLanReconnect: widget.onAutoReconnect,
+      onOpenConnect:
+          widget.link.capabilities.wifiProvision ? _openConnect : () {},
+      onClose: () => _selectTab(0),
+      onRemoveController: widget.onRemoveController,
+    );
+  }
+
+  Widget _tabletSection() {
+    switch (_tab) {
+      case 1:
+        return _tempsTab();
+      case 2:
+        return _recipesTab();
+      case 3:
+        return _settingsTab();
+      case 4:
+        return TuningScreen(link: widget.link, embeddedInShell: true);
+      default:
+        return const SizedBox.shrink();
+    }
+  }
+
   /// Firmware screen hides the status bar. An update also hides Wi-Fi
   /// connecting and other link status on every tab.
   bool get _hideFirmwareLinkChrome {
@@ -479,7 +554,25 @@ class _ShellScreenState extends State<ShellScreen> {
                 ? MediaQuery.viewPaddingOf(context).top
                 : 0,
           ),
-          child: Column(
+          child: LayoutBuilder(
+            builder: (context, constraints) {
+              final tablet = widget.link.isEmbedded &&
+                  !widget.viewOnly &&
+                  HaTabletLayout.useTablet(
+                    Size(constraints.maxWidth, constraints.maxHeight),
+                  );
+              if (tablet) {
+                return HaTabletDashboard(
+                  link: widget.link,
+                  demo: widget.demo,
+                  vpsSync: _vpsSync,
+                  tabIndex: _tab,
+                  onSelectTab: _selectTab,
+                  onSwitchController: widget.onSwitchController,
+                  section: _tabletSection(),
+                );
+              }
+              return Column(
             children: [
               if (!widget.viewOnly && widget.link.capabilities.firmwareBanners) ...[
                 GrillFirmwareAlertBanner(link: widget.link),
@@ -498,67 +591,19 @@ class _ShellScreenState extends State<ShellScreen> {
                         children: [
                           _embeddedChild(
                             tabIndex: 0,
-                            child: HomeScreen(
-                              link: widget.link,
-                              demo: widget.demo,
-                              vpsSync: _vpsSync,
-                              onOpenConnect: widget.link.capabilities.wifiProvision
-                                  ? _openConnect
-                                  : null,
-                              onReconfigure: widget.onReconfigure,
-                              onSwitchController: widget.onSwitchController,
-                              onAddController: widget.onAddController,
-                              onPairController: widget.onPairController,
-                              onManageControllers:
-                                  widget.link.capabilities.controllerPicker
-                                      ? _openManageControllers
-                                      : null,
-                            ),
+                            child: _phoneHome(),
                           ),
                           _embeddedChild(
                             tabIndex: 1,
-                            child: TempsTabScreen(
-                              link: widget.link,
-                              demo: widget.demo,
-                              vpsSync: _vpsSync,
-                              visible: _tab == 1,
-                              listView: _tempsList,
-                            ),
+                            child: _tempsTab(),
                           ),
                           _embeddedChild(
                             tabIndex: 2,
-                            child: RecipesTabNavigator(
-                              link: widget.link,
-                              demo: widget.demo,
-                              navigatorKey: _recipesNavKey,
-                              enablePortalRecipes:
-                                  widget.link.capabilities.portalRecipes,
-                              haRecipesEntryId: widget.link.capabilities.haRecipes
-                                  ? widget.link.haEntryId
-                                  : null,
-                              onRecipeStarted: () => setState(() => _tab = 0),
-                            ),
+                            child: _recipesTab(),
                           ),
                           _embeddedChild(
                             tabIndex: 3,
-                            child: SettingsTab(
-                              link: widget.link,
-                              homeAssistant: widget.homeAssistant,
-                              demo: widget.demo,
-                              navigatorKey: _settingsNavKey,
-                              onReprovision: widget.onReprovision,
-                              onPairAgain: widget.onPairAgain,
-                              onAddController: widget.onAddController,
-                              onPairController: widget.onPairController,
-                              onFactoryResetComplete:
-                                  widget.onFactoryResetComplete,
-                              onLanReconnect: widget.onAutoReconnect,
-                              onOpenConnect: widget.link.capabilities.wifiProvision
-                                  ? _openConnect
-                                  : () {},
-                              onClose: () => _selectTab(0),
-                              onRemoveController: widget.onRemoveController,
-                            ),
+                            child: _settingsTab(),
                           ),
                           if (widget.link.capabilities.tuningTab)
                             _embeddedChild(
@@ -651,6 +696,8 @@ class _ShellScreenState extends State<ShellScreen> {
                 ),
               ),
             ],
+              );
+            },
           ),
         ),
       ),
