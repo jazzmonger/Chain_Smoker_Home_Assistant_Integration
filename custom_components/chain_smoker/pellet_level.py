@@ -1,9 +1,8 @@
 """Whether this controller hardware has a pellet-level (hopper ToF) sensor.
 
-Prefer an explicit capability flag from the grill when one is present. Otherwise
-hide the feature on hw_revision 0.0.1beta_1 and older, and show it on newer
-revisions (the next hardware turn). Keep the rule in this module so a new board
-does not need a panel or entity change.
+Prefer an explicit capability flag from the controller when one is present.
+Otherwise a live hopper range means the sensor is answering. A hardware
+revision alone does not show the pellet entities.
 """
 
 from __future__ import annotations
@@ -101,16 +100,23 @@ def hw_revision_newer_than(value: str | None, cutoff: str = PELLET_LEVEL_HW_CUTO
     return have > limit
 
 
+def pellet_live_range_mm(data: dict[str, Any] | None) -> bool:
+    """True when the controller reported a hopper range it accepts."""
+    if not data:
+        return False
+    raw = data.get("pellet_distance_mm")
+    if isinstance(raw, bool) or not isinstance(raw, (int, float)):
+        return False
+    return 0 <= float(raw) < 8190
+
+
 def pellet_level_hardware_available(data: dict[str, Any] | None) -> bool:
     """Whether pellet-level UI and entities should exist for this grill."""
     flag = pellet_sensor_flag(data)
     if flag is not None:
         return flag
-    revision = None
-    if data:
-        raw = data.get("hw_revision")
-        revision = raw.strip() if isinstance(raw, str) else None
-    return hw_revision_newer_than(revision)
+    # A compile flag or a newer revision is not a sensor. The hopper has to answer.
+    return pellet_live_range_mm(data)
 
 
 def drop_pellet_level_entities(

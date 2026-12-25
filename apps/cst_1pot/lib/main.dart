@@ -160,12 +160,17 @@ class _Cst1PotAppState extends State<Cst1PotApp> with WidgetsBindingObserver {
   void _onLinkStateChanged() {
     _scheduleInitializeSmokerDialog();
     _tryEnterControlShell();
+    if (mounted && _phase == _AppPhase.connecting) {
+      setState(() {});
+    }
   }
 
-  /// Control tab + graph only after the live cook path has real telemetry.
+  /// Control tab + graph after a local cook path is live, or after the VPS
+  /// session is up when Wi-Fi and Bluetooth are not carrying the cook.
   bool _controlUiReady() {
     if (_demo.running) return true;
-    return _link.dataPathLive;
+    if (_link.dataPathLive) return true;
+    return _link.state.value.cloudViewLive;
   }
 
   void _beginStartupConnect(String host) {
@@ -228,6 +233,7 @@ class _Cst1PotAppState extends State<Cst1PotApp> with WidgetsBindingObserver {
     if (!open) return;
     if (_demo.running) return;
     if (state == AppLifecycleState.resumed) {
+      unawaited(PushNotify.instance.register());
       unawaited(_androidFullScreen());
       // Reuses the node if still Running; native redials bridges.
       _link.warmPhoneTunnel();
@@ -1144,6 +1150,7 @@ class _Cst1PotAppState extends State<Cst1PotApp> with WidgetsBindingObserver {
       case _AppPhase.connecting:
         home = _StartupConnectingScreen(
           host: _configuredHost ?? '',
+          detail: _link.startupConnectDetail,
           onCancel: _cancelConnecting,
           onSettings: _openSettingsWhileConnecting,
           onBluetoothSetup: () => _goBleSetup(autoScan: true),
@@ -1236,12 +1243,14 @@ class _Cst1PotAppState extends State<Cst1PotApp> with WidgetsBindingObserver {
 class _StartupConnectingScreen extends StatelessWidget {
   const _StartupConnectingScreen({
     required this.host,
+    required this.detail,
     required this.onCancel,
     required this.onSettings,
     required this.onBluetoothSetup,
   });
 
   final String host;
+  final String detail;
   final VoidCallback onCancel;
   final VoidCallback onSettings;
   final VoidCallback onBluetoothSetup;
@@ -1312,10 +1321,10 @@ class _StartupConnectingScreen extends StatelessWidget {
                         host.isEmpty ? 'Looking up saved hostname...' : host,
                       ),
                       const SizedBox(height: 8),
-                      const Text(
-                        'Finding your controller on home Wi-Fi and connecting to its MQTT server.',
+                      Text(
+                        detail,
                         textAlign: TextAlign.center,
-                        style: TextStyle(
+                        style: const TextStyle(
                           color: Color(0xFF71717A),
                           fontSize: 13,
                         ),

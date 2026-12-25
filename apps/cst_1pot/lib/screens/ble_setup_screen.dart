@@ -28,6 +28,7 @@ import '../widgets/onboarding/onboarding_widgets.dart';
 import '../portal_smoker_push.dart';
 import 'onboarding_completing_screen.dart';
 import 'onboarding_permissions_screen.dart';
+import 'onboarding_cell_phone_screen.dart';
 import 'onboarding_portal_register_screen.dart';
 
 enum _SetupStatusTone { idle, busy, error }
@@ -588,6 +589,26 @@ class _BleSetupScreenState extends State<BleSetupScreen>
       await _ble.sendCfg('SETUP_STEP', PanelSetupStep.onlineAccount);
     } catch (_) {}
     if (!mounted) return;
+    await AppSetupStore.saveOnboardingStep(OnboardingStep.cellPhone);
+    if (!mounted) return;
+    setState(() {
+      _setStatus('Cell phone number...', tone: _SetupStatusTone.idle);
+    });
+    final phoneOk = await Navigator.of(context).push<bool>(
+      onboardingPageRoute<bool>(
+        const OnboardingCellPhoneScreen(),
+      ),
+    );
+    if (!mounted) return;
+    if (phoneOk != true) {
+      setState(() {
+        _setStatus(
+          'Enter a cell phone number to continue.',
+          tone: _SetupStatusTone.idle,
+        );
+      });
+      return;
+    }
     await AppSetupStore.saveOnboardingStep(OnboardingStep.portalAccount);
     var current = named;
     while (mounted) {

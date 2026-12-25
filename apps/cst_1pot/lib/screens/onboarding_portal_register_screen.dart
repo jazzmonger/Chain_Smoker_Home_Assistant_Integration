@@ -11,6 +11,7 @@ import '../onboarding_step.dart';
 import '../dev_portal_prefill.dart';
 import '../portal_api.dart';
 import '../portal_smoker_alias.dart';
+import '../push_notify.dart';
 import '../widgets/onboarding/onboarding_theme.dart';
 import '../widgets/onboarding/onboarding_widgets.dart';
 import 'onboarding_registration_success_screen.dart';
@@ -54,6 +55,7 @@ class _OnboardingPortalRegisterScreenState extends State<OnboardingPortalRegiste
   bool _obscurePass = true;
   bool _obscureConfirm = true;
   String? _error;
+  String? _notice;
   void Function(String step)? _prevStep;
   var _leftForRename = false;
 
@@ -163,7 +165,7 @@ class _OnboardingPortalRegisterScreenState extends State<OnboardingPortalRegiste
   bool _validate({required bool signIn}) {
     final email = _email.text.trim();
     final pass = _password.text;
-    if (email.isEmpty || !email.contains('@')) {
+    if (!_emailLooksValid(email)) {
       _error = 'Enter a valid email address.';
       return false;
     }
@@ -203,6 +205,7 @@ class _OnboardingPortalRegisterScreenState extends State<OnboardingPortalRegiste
     }
     await AppSetupStore.saveEmailVerified(creds['email_verified'] == true);
     await PortalApi.persistSessionFromResponse(creds);
+    unawaited(PushNotify.instance.register());
     await AppSetupStore.savePortalAccount(email: email);
     final deviceId = creds['device_id']?.toString().trim() ??
         creds['mqtt_device_id']?.toString().trim() ??
@@ -277,12 +280,14 @@ class _OnboardingPortalRegisterScreenState extends State<OnboardingPortalRegiste
     final pass = _password.text;
     final alias = await PortalSmokerAlias.forPortalBind(widget.hostname);
     final host = LanHost.stripLocalSuffix(widget.hostname);
+    final phone = await AppSetupStore.loadNotifyCellPhone();
     final creds = createAccount
         ? await _api.register(
             email: email,
             password: pass,
             hostname: host,
             smokerAlias: alias,
+            phone: phone,
             forceRebind: forceRebind,
           )
         : await _api.login(
@@ -290,6 +295,7 @@ class _OnboardingPortalRegisterScreenState extends State<OnboardingPortalRegiste
             password: pass,
             hostname: host,
             smokerAlias: alias,
+            phone: phone,
             forceRebind: forceRebind,
           );
     await _applyPortalCreds(creds: creds, email: email, alias: alias);
@@ -304,6 +310,7 @@ class _OnboardingPortalRegisterScreenState extends State<OnboardingPortalRegiste
     setState(() {
       _busy = true;
       _error = null;
+      _notice = null;
     });
     try {
       await _linkPortal(createAccount: !signIn, forceRebind: false);
@@ -364,11 +371,57 @@ class _OnboardingPortalRegisterScreenState extends State<OnboardingPortalRegiste
     }
   }
 
+  bool _emailLooksValid(String email) {
+    final at = email.indexOf('@');
+    if (at <= 0 || email.contains(' ')) return false;
+    final domain = email.substring(at + 1);
+    return domain.contains('.') && !domain.startsWith('.') && !domain.endsWith('.');
+  }
+
+  Future<void> _resetPassword() async {
+    final email = _email.text.trim();
+    if (!_emailLooksValid(email)) {
+      setState(() {
+        _error = 'Enter a valid email address.';
+        _notice = null;
+      });
+      return;
+    }
+    setState(() {
+      _busy = true;
+      _error = null;
+      _notice = null;
+    });
+    try {
+      await _api.forgotPassword(email);
+      if (!mounted) return;
+      setState(() {
+        _busy = false;
+        _signInMode = true;
+        _notice =
+            'Check your email for the reset link. After you set a new password, sign in here to continue controller setup.';
+      });
+    } on PortalApiException catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _busy = false;
+        _error = e.message;
+      });
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _busy = false;
+        _error = e.toString().replaceFirst('Bad state: ', '');
+      });
+    }
+  }
+
   void _setSignInMode(bool signIn) {
     if (_signInMode == signIn) return;
     setState(() {
       _signInMode = signIn;
       _error = null;
+      _notice = null;
       _confirm.clear();
     });
   }
@@ -439,6 +492,13 @@ class _OnboardingPortalRegisterScreenState extends State<OnboardingPortalRegiste
                 style: const TextStyle(color: OnboardingTheme.error, fontSize: 12),
               ),
             ],
+            if (_notice != null) ...[
+              const SizedBox(height: 12),
+              Text(
+                _notice!,
+                style: const TextStyle(color: OnboardingTheme.muted, fontSize: 12),
+              ),
+            ],
             const SizedBox(height: 20),
             OnboardingPillButton(
               compact: true,
@@ -458,6 +518,14 @@ class _OnboardingPortalRegisterScreenState extends State<OnboardingPortalRegiste
               label: _signInMode ? 'Create new account' : 'Log into existing account',
               enabled: !_busy,
               onPressed: _busy ? null : () => _setSignInMode(!_signInMode),
+            ),
+            const SizedBox(height: 10),
+            OnboardingPillButton(
+              compact: true,
+              semanticsLabel: AutomationSemantics.onboardingPortalReset,
+              label: 'Reset password',
+              enabled: !_busy,
+              onPressed: _busy ? null : () => unawaited(_resetPassword()),
             ),
             const SizedBox(height: 10),
             OnboardingPillButton(

@@ -35,6 +35,7 @@ class AppSetupStore {
   static const _keyLastLanIp = 'cst1pot_last_lan_ip';
   static const _keyManualLanIp = 'cst1pot_manual_lan_ip';
   static const _keyWifiEverConnected = 'cst1pot_wifi_ever_connected';
+  static const _keyNotifyCellPhone = 'cst1pot_notify_cell_phone';
   static const _keyPortalEmail = 'cst1pot_portal_email';
   static const _keyPortalUrl = 'cst1pot_portal_url';
   static const _keyHaBaseUrl = 'cst1pot_ha_base_url';
@@ -55,6 +56,7 @@ class AppSetupStore {
   static const _keyNotifyRecipe = 'cst1pot_notify_recipe';
   static const _keyNotifyFireOut = 'cst1pot_notify_fire_out';
   static const _keyNotifyTemp = 'cst1pot_notify_temp';
+  static const _keyNotifyPellet = 'cst1pot_notify_pellet';
   static const _keyEmailVerified = 'cst1pot_email_verified';
   static const _keyPortalSignInAt = 'cst1pot_portal_signin_at_ms';
   static const _keyPortalSignInOk = 'cst1pot_portal_signin_ok';
@@ -912,6 +914,22 @@ class AppSetupStore {
     };
   }
 
+  static Future<void> saveNotifyCellPhone(String phone) async {
+    final p = await SharedPreferences.getInstance();
+    final number = phone.trim();
+    if (number.isEmpty) {
+      await p.remove(_keyNotifyCellPhone);
+      return;
+    }
+    await p.setString(_keyNotifyCellPhone, number);
+  }
+
+  static Future<String?> loadNotifyCellPhone() async {
+    final p = await SharedPreferences.getInstance();
+    final s = p.getString(_keyNotifyCellPhone)?.trim() ?? '';
+    return s.isEmpty ? null : s;
+  }
+
   static Future<void> savePortalAccount({
     required String email,
     String? portalUrl,
@@ -1082,6 +1100,16 @@ class AppSetupStore {
   static Future<void> saveNotifyTemp(bool on) async {
     final p = await SharedPreferences.getInstance();
     await p.setBool(_keyNotifyTemp, on);
+  }
+
+  static Future<bool> loadNotifyPellet() async {
+    final p = await SharedPreferences.getInstance();
+    return p.getBool(_keyNotifyPellet) ?? true;
+  }
+
+  static Future<void> saveNotifyPellet(bool on) async {
+    final p = await SharedPreferences.getInstance();
+    await p.setBool(_keyNotifyPellet, on);
   }
 
   static Future<bool> loadEmailVerified() async {

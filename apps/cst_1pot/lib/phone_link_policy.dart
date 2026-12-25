@@ -24,6 +24,7 @@ abstract final class PhoneLinkPolicy {
     'pellet_tof_enabled',
     'resume_power_loss',
     'resume_max_s',
+    'cook_diag',
     'recipe_start',
     'recipe_cancel',
     'recipe_suspend',
@@ -91,11 +92,12 @@ abstract final class PhoneLinkPolicy {
     return user.startsWith('app_${id}_');
   }
 
-  /// Cloud view: no Wi-Fi, Bluetooth, or VPN cook path, and the phone has a
-  /// cloud reading that was not a stored (retained) copy. It stays up when
-  /// the controller stops publishing. It ends only when a local path is
-  /// carrying cook data again. [holding] is the view already on screen, so a
-  /// reader reconnect does not drop it.
+  /// Cloud view: no Wi-Fi, Bluetooth, or VPN cook path, and the phone VPS
+  /// reader is connected. A stored reading is enough to open the session
+  /// when the app launches on cellular. It stays up when the controller
+  /// stops publishing. It ends only when a local path is carrying cook data
+  /// again. [holding] is the view already on screen, so a reader reconnect
+  /// does not drop it. [lastFreshCloudAt] stays in the signature for callers.
   static bool cloudViewLive({
     required bool cookPathLive,
     required bool cloudReaderUp,
@@ -104,7 +106,7 @@ abstract final class PhoneLinkPolicy {
   }) {
     if (cookPathLive) return false;
     if (holding) return true;
-    if (!cloudReaderUp || lastFreshCloudAt == null) return false;
+    if (!cloudReaderUp) return false;
     return true;
   }
 

@@ -4,6 +4,7 @@ enum OnboardingStep {
   bleDiscover,
   blePair,
   smokerName,
+  cellPhone,
   portalAccount,
   wifiScan,
   wifiProvision,

@@ -77,6 +77,11 @@ def parse_status(message: dict[str, Any]) -> dict[str, Any]:
         pellet_mm = None
     out["pellet_distance_mm"] = pellet_mm
 
+    if "pellet_sensor_installed" in message:
+        installed = _boolish(message.get("pellet_sensor_installed"))
+        if installed is not None:
+            out["pellet_sensor_installed"] = installed
+
     # Cook phase is not always present on `cst/live`; infer from mode / cook when missing.
     if out.get("phase") is None:
         go_v = _boolish(message.get("go"))

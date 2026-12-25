@@ -44,6 +44,7 @@ import 'portal_smoker_push.dart';
 import 'link_trace.dart';
 import 'secure_prefs.dart';
 import 'models/device_state.dart';
+import 'pellet_level_hw.dart';
 import 'models/esphome_entities.dart';
 import 'models/live_probes.dart';
 import 'phone_link_policy.dart';
@@ -495,6 +496,7 @@ class EsphomeLink {
   bool _mqttRecovering = false;
   final ValueNotifier<UpdateCheck> updateCheck = ValueNotifier(UpdateCheck.empty);
   Map<String, dynamic>? _lastGoodPortalFirmware;
+  String _lastGoodPortalFirmwareDeviceId = '';
   static const _childproofEnabledNotice =
       'Childproof lock enabled on the controller';
   Future<void>? _pathPrefsFuture;
@@ -3122,10 +3124,11 @@ class EsphomeLink {
   Future<void> _primeCellularRemoteConnect({required String reason}) async {
     if (_disposed) return;
     await _loadPathPrefs();
+    if (await PhoneWifiInfo.hasLanWifiIpv4()) return;
+    unawaited(_ensureCloudStatus());
     if (!_remoteVpnCommandsOn()) return;
     if (commandPath.value.useBleForLocal) return;
     if (_bleLinkLive) return;
-    if (await PhoneWifiInfo.hasLanWifiIpv4()) return;
     // Already on (or moving to) the tailnet broker: nothing to start.
     final bound = _grillMqtt?.boundHost ?? '';
     if ((_mqttLive && TailnetHost.isTailnetIpv4(bound)) || _vpnMove) return;
@@ -3168,6 +3171,7 @@ class EsphomeLink {
       _endHandover('BLE GATT up');
       _markBluetoothLive();
       await _emitPathStatusLog();
+      unawaited(_ensureCloudStatus());
       return;
     }
     unawaited(_ensureCloudStatus());
@@ -3651,6 +3655,14 @@ class EsphomeLink {
 
   /// Cook/status stream is live (BLE GATT status or LAN MQTT cst/live).
   bool get dataPathLive => state.value.grillDataLive;
+
+  /// Startup Connecting line. Cellular with no local path names the portal.
+  String get startupConnectDetail {
+    if (_phoneWifiKnown && !_phoneLanWifiActive) {
+      return 'No home Wi-Fi or Bluetooth. Connecting to the online portal.';
+    }
+    return 'Finding your controller on home Wi-Fi and connecting to its MQTT server.';
+  }
 
   bool get _firmwareLinkChromeQuiet {
     final s = state.value;
@@ -4408,12 +4420,19 @@ class EsphomeLink {
   void _onGrillAlert(String text) {
     final alert = CookAlert.fromLive(GrillMqtt.decodeJsonObject(text));
     if (alert == null) return;
+    _acceptRecipeAlert(alert);
+  }
+
+  /// Hold a recipe alert while status is still empty or waiting. Start can
+  /// raise the first notify before `cst/live` reports running.
+  void _acceptRecipeAlert(CookAlert alert) {
     if (alert.kind != 'recipe') {
       _presentCookAlert(alert);
       return;
     }
     final status = state.value.recipeStatus.trim();
-    if (status.isEmpty) {
+    if (status.isEmpty ||
+        CookAlert.recipeNotifyHold(kind: alert.kind, status: status)) {
       _heldRecipeAlert = alert;
       return;
     }
@@ -4426,11 +4445,19 @@ class EsphomeLink {
 
   /// Recipe text on a live frame is posted only while that recipe is running.
   /// A finished cook still carries the last message until the phone acks it.
+  /// Waiting keeps a held first notify until the next running frame.
   void _takeCookAlertFromLive(Map<String, dynamic> j) {
     final alert = CookAlert.fromLive(j['alert']);
     final held = _heldRecipeAlert;
     _heldRecipeAlert = null;
     final status = _recipeStatusForAlert(j);
+    if (CookAlert.recipeNotifyHold(
+      kind: (alert ?? held)?.kind ?? '',
+      status: status,
+    )) {
+      _heldRecipeAlert = alert ?? held;
+      return;
+    }
     if (alert != null &&
         CookAlert.recipeNotifyIdle(kind: alert.kind, status: status)) {
       unawaited(_silenceCookAlert(alert));
@@ -4517,7 +4544,7 @@ class EsphomeLink {
   }
 
   void _onCookAlert(CookAlert alert) {
-    _presentCookAlert(alert);
+    _acceptRecipeAlert(alert);
   }
 
   void _onBrokerIp(String ip) {
@@ -5079,6 +5106,8 @@ class EsphomeLink {
     }
     final firepot = _liveBool(base, 'firepot_tc');
     if (firepot != null) next = next.copyWith(firepotTc: firepot);
+    final cookDiag = _liveBool(base, 'cook_diag');
+    if (cookDiag != null) next = next.copyWith(cookDiag: cookDiag);
     final meatOn = _meatProbeOnFromLive(base);
     final meatCal = _meatProbeCalFromLive(base);
     if (meatOn != null) next = next.copyWith(meatProbeOn: meatOn);
@@ -5133,6 +5162,7 @@ class EsphomeLink {
       'b',
       'c',
       'firepot_tc',
+      'cook_diag',
       'brightness_pct',
       'relight_f',
       'chamber_cal_offset_f',
@@ -5433,6 +5463,9 @@ class EsphomeLink {
     if (pending['firepot_tc'] is bool) {
       next = next.copyWith(firepotTc: pending['firepot_tc'] as bool);
     }
+    if (pending['cook_diag'] is bool) {
+      next = next.copyWith(cookDiag: pending['cook_diag'] as bool);
+    }
     final bright = pending['brightness_pct'];
     if (bright is num) next = next.copyWith(brightnessPct: bright.toDouble());
     final sleep = pending['backlight_sleep_min'];
@@ -5651,8 +5684,46 @@ class EsphomeLink {
       _publishLinkPaths();
       return;
     }
+    allowPhoneBluetoothEnablePrompt();
     _bleAutoNextAt = null;
     unawaited(_armBleForLocal());
+  }
+
+  /// Turn on Bluetooth when Wi-Fi is down and wait until the controller
+  /// reports the radio on. The Wi-Fi change then stays on that Bluetooth link.
+  Future<bool> enableBluetoothForWifiChange() async {
+    await _loadPathPrefs();
+    allowPhoneBluetoothEnablePrompt();
+    _bleLocalUserHoldUntil = DateTime.now().add(const Duration(seconds: 16));
+    if (!commandPath.value.useBleForLocal) {
+      if (_grillMqtt?.isConnected != true) {
+        LinkTrace.instance.mqtt(
+          'ble_local Wi-Fi change needs the current Wi-Fi link',
+        );
+        return false;
+      }
+      await setUseBleForLocal(true);
+    } else {
+      await _pushBleLocalToController();
+      unawaited(_armBleForLocal());
+    }
+    _bleLocalUserHoldUntil = DateTime.now().add(const Duration(seconds: 16));
+    final deadline = DateTime.now().add(const Duration(seconds: 12));
+    while (DateTime.now().isBefore(deadline)) {
+      if (_disposed) return false;
+      final live = _grillMqtt?.live;
+      if (live != null && _liveBoolField(live, 'ble_local') == true) {
+        LinkTrace.instance.mqtt('ble_local on for Wi-Fi change');
+        return true;
+      }
+      await Future<void>.delayed(const Duration(milliseconds: 250));
+    }
+    final live = _grillMqtt?.live;
+    final on = live != null && _liveBoolField(live, 'ble_local') == true;
+    if (!on) {
+      LinkTrace.instance.mqtt('ble_local did not come on for Wi-Fi change');
+    }
+    return on;
   }
 
   Future<void> _syncGrillRemoteVpnFlag(bool on) async {
@@ -5974,6 +6045,22 @@ class EsphomeLink {
       firepotF: fireSensor == false ? null : firepot,
       firepotTc: fireSensor ?? cur.firepotTc,
       statusMsg: j['status_msg'] is String ? j['status_msg'] as String : cur.statusMsg,
+      pelletTofEnabled: j['pellet_tof_enabled'] is bool
+          ? j['pellet_tof_enabled'] as bool
+          : cur.pelletTofEnabled,
+      pelletSensorInstalled: pelletSensorFlag(j) ?? cur.pelletSensorInstalled,
+      applyPelletReading: j.containsKey('pellet_level_pct') ||
+          j.containsKey('pellet_distance_mm'),
+      pelletPct: () {
+        if (!j.containsKey('pellet_level_pct')) return cur.pelletPct;
+        final v = numOf('pellet_level_pct');
+        return v != null && v >= 0 ? v : null;
+      }(),
+      pelletDistanceMm: () {
+        if (!j.containsKey('pellet_distance_mm')) return cur.pelletDistanceMm;
+        final v = numOf('pellet_distance_mm');
+        return v != null && v >= 0 && v < 8190 ? v : null;
+      }(),
     );
     if (j['kind'] == 'meta') {
       final fw = j['fw'];
@@ -5993,6 +6080,14 @@ class EsphomeLink {
       j,
     );
     _publishLinkPaths();
+    final alert = CookAlert.fromLive(j['alert']);
+    if (alert != null) {
+      final recipeReady = j['recipe'] is Map ||
+          state.value.recipeStatus.trim().isNotEmpty;
+      if (alert.kind != 'recipe' || recipeReady) {
+        _takeCookAlertFromLive(j);
+      }
+    }
   }
 
   /// The controller reported a different LAN address on the cloud feed. In
@@ -6398,6 +6493,9 @@ class EsphomeLink {
     }
     if (fields['firepot_tc'] is bool) {
       next = next.copyWith(firepotTc: fields['firepot_tc'] as bool);
+    }
+    if (fields['cook_diag'] is bool) {
+      next = next.copyWith(cookDiag: fields['cook_diag'] as bool);
     }
     final probe = fields['meat_probe'];
     if (probe is num) {
@@ -7284,6 +7382,7 @@ class EsphomeLink {
     final hasInstallCore = j.containsKey('fw_install_core');
     final hasCatComms = j.containsKey('fw_cat_comms');
     final hasCatCore = j.containsKey('fw_cat_core');
+    final hasCatChannel = j.containsKey('fw_cat_channel');
     final hasCatOk = j.containsKey('fw_cat_ok');
     final hasCatSeq = j.containsKey('fw_cat_seq');
     final installComms = hasInstallComms && j['fw_install_comms'] is String
@@ -7301,6 +7400,7 @@ class EsphomeLink {
         !hasInstallCore &&
         !hasCatComms &&
         !hasCatCore &&
+        !hasCatChannel &&
         !hasCatOk &&
         !hasCatSeq) {
       return _applyRtdLiveFields(cur, j);
@@ -7325,6 +7425,10 @@ class EsphomeLink {
     if (hasCatCore && j['fw_cat_core'] is String) {
       catCore = (j['fw_cat_core'] as String).trim();
     }
+    String? catChannel;
+    if (hasCatChannel && j['fw_cat_channel'] is String) {
+      catChannel = (j['fw_cat_channel'] as String).trim();
+    }
     final next = cur.copyWith(
       firmwareVersion: core ?? cur.firmwareVersion,
       commsFw: comms ?? cur.commsFw,
@@ -7335,6 +7439,7 @@ class EsphomeLink {
       fwInstallCore: hasInstallCore ? (installCore ?? '') : (progress < 0 ? '' : cur.fwInstallCore),
       fwCatComms: hasCatComms ? (catComms ?? '') : cur.fwCatComms,
       fwCatCore: hasCatCore ? (catCore ?? '') : cur.fwCatCore,
+      fwCatChannel: hasCatChannel ? (catChannel ?? '') : cur.fwCatChannel,
       fwCatOk: hasCatOk ? catOk : cur.fwCatOk,
       fwCatSeq: hasCatSeq ? catSeq : cur.fwCatSeq,
     );
@@ -7719,6 +7824,7 @@ class EsphomeLink {
         resumePowerLoss:
             _liveBoolField(j, 'resume_power_loss') ?? cur.resumePowerLoss,
         resumeMaxS: numOf('resume_max_s')?.round() ?? cur.resumeMaxS,
+        cookDiag: _liveBoolField(j, 'cook_diag') ?? cur.cookDiag,
         recipeWaiting: _recipeWaitingFromLive(j) ?? cur.recipeWaiting,
         recipeWaitingName: _recipeNameFromLive(j) ?? cur.recipeWaitingName,
         recipeId: _recipeStr(j, 'id') ?? cur.recipeId,
@@ -7751,13 +7857,18 @@ class EsphomeLink {
         pelletTofEnabled: j['pellet_tof_enabled'] is bool
             ? j['pellet_tof_enabled'] as bool
             : cur.pelletTofEnabled,
+        pelletSensorInstalled: pelletSensorFlag(j) ?? cur.pelletSensorInstalled,
+        applyPelletReading: j.containsKey('pellet_level_pct') ||
+            j.containsKey('pellet_distance_mm'),
         pelletPct: () {
+          if (!j.containsKey('pellet_level_pct')) return cur.pelletPct;
           final v = numOf('pellet_level_pct');
-          return v != null && v >= 0 ? v : cur.pelletPct;
+          return v != null && v >= 0 ? v : null;
         }(),
         pelletDistanceMm: () {
+          if (!j.containsKey('pellet_distance_mm')) return cur.pelletDistanceMm;
           final v = numOf('pellet_distance_mm');
-          return v != null && v >= 0 ? v : cur.pelletDistanceMm;
+          return v != null && v >= 0 && v < 8190 ? v : null;
         }(),
         fanOn: j['fan_on'] is bool ? j['fan_on'] as bool : cur.fanOn,
         unitsFahrenheit: _phoneDisplayUnitsF(
@@ -7865,6 +7976,7 @@ class EsphomeLink {
       resumePowerLoss:
           _liveBoolField(j, 'resume_power_loss') ?? cur.resumePowerLoss,
       resumeMaxS: numOf('resume_max_s')?.round() ?? cur.resumeMaxS,
+      cookDiag: _liveBoolField(j, 'cook_diag') ?? cur.cookDiag,
       recipeWaiting: _recipeWaitingFromLive(j) ?? cur.recipeWaiting,
       recipeWaitingName:
           _recipeNameFromLive(j) ?? cur.recipeWaitingName,
@@ -7892,13 +8004,18 @@ class EsphomeLink {
       pelletTofEnabled: j['pellet_tof_enabled'] is bool
           ? j['pellet_tof_enabled'] as bool
           : cur.pelletTofEnabled,
+      pelletSensorInstalled: pelletSensorFlag(j) ?? cur.pelletSensorInstalled,
+      applyPelletReading: j.containsKey('pellet_level_pct') ||
+          j.containsKey('pellet_distance_mm'),
       pelletPct: () {
+        if (!j.containsKey('pellet_level_pct')) return cur.pelletPct;
         final v = numOf('pellet_level_pct');
-        return v != null && v >= 0 ? v : cur.pelletPct;
+        return v != null && v >= 0 ? v : null;
       }(),
       pelletDistanceMm: () {
+        if (!j.containsKey('pellet_distance_mm')) return cur.pelletDistanceMm;
         final v = numOf('pellet_distance_mm');
-        return v != null && v >= 0 ? v : cur.pelletDistanceMm;
+        return v != null && v >= 0 && v < 8190 ? v : null;
       }(),
       unitsFahrenheit: _phoneDisplayUnitsF(
         grillUnitsFahrenheit:
@@ -8539,6 +8656,24 @@ class EsphomeLink {
     }
   }
 
+  Future<void> setCookDiag(bool on) async {
+    final previous = state.value.cookDiag;
+    state.value = state.value.copyWith(cookDiag: on);
+    try {
+      await _withSmokerCommand(() async {
+        await _cookPrimary(
+          {'cook_diag': on},
+          'Controller did not confirm Cook Diagnostics',
+        );
+      });
+    } catch (_) {
+      if (!_disposed) {
+        state.value = state.value.copyWith(cookDiag: previous);
+      }
+      rethrow;
+    }
+  }
+
   Future<void> setResumePowerLoss(bool on) async {
     final previous = state.value.resumePowerLoss;
     state.value = state.value.copyWith(resumePowerLoss: on);
@@ -8965,16 +9100,48 @@ class EsphomeLink {
     }
   }
 
+  /// Split radio id the catalog uses to pick Development vs Stable.
+  Future<String?> _firmwareCatalogDeviceId() async {
+    final liveId = firmwareCatalogDeviceId(
+      _grillMqtt?.live?['device_id']?.toString(),
+    );
+    if (liveId != null) return liveId;
+    final fromState = firmwareCatalogDeviceId(state.value.lanHostname);
+    if (fromState != null) return fromState;
+    final portalId = firmwareCatalogDeviceId(await _activePortalDeviceId());
+    if (portalId != null) return portalId;
+    return firmwareCatalogDeviceId(_activeControllerDeviceId);
+  }
+
+  Map<String, dynamic>? _catalogFromGrill(DeviceState s, String hw) {
+    if (!s.fwCatOk) return null;
+    if (s.fwCatCore.isEmpty && s.fwCatComms.isEmpty) return null;
+    return <String, dynamic>{
+      if (s.fwCatCore.isNotEmpty)
+        'core': <String, dynamic>{'version': s.fwCatCore},
+      if (s.fwCatComms.isNotEmpty)
+        'comms': <String, dynamic>{'version': s.fwCatComms},
+      'hw_version': hw,
+      if (s.fwCatChannel.trim().isNotEmpty) 'channel': s.fwCatChannel.trim(),
+    };
+  }
+
   Future<Map<String, dynamic>?> _fetchPortalFirmwareCatalog(
     PortalApi api,
     String hw, {
     required bool refreshPortal,
+    String? deviceId,
   }) async {
     for (var attempt = 0; attempt < 2; attempt++) {
       final bust = refreshPortal || attempt > 0;
-      final latest = await api.fetchFirmwareLatest(hw, cacheBust: bust);
+      final latest = await api.fetchFirmwareLatest(
+        hw,
+        cacheBust: bust,
+        deviceId: deviceId,
+      );
       if (latest != null) {
         _lastGoodPortalFirmware = latest;
+        _lastGoodPortalFirmwareDeviceId = deviceId ?? '';
         return latest;
       }
       if (attempt == 0) {
@@ -9000,21 +9167,62 @@ class EsphomeLink {
       final hwRaw = state.value.hwRevision.trim();
       final portalHw = RegExp(r'^\d+\.\d+\.\d+(?:[a-z]|beta_\d+)?$').hasMatch(hwRaw);
       final hw = portalHw ? hwRaw : defaultHw;
+      final deviceId = await _firmwareCatalogDeviceId();
       final manifestFuture = _triggerGrillManifestCheck();
       final appFuture = api.fetchAppLatest();
       final grillFuture = _fetchPortalFirmwareCatalog(
         api,
         hw,
         refreshPortal: refreshPortal,
+        deviceId: deviceId,
       );
       await manifestFuture;
       await _waitForGrillCatalogAfter(priorCatSeq);
       final appLatest = await appFuture;
       var grillLatest = await grillFuture;
-      if (grillLatest == null && !refreshPortal && _lastGoodPortalFirmware != null) {
+      if (grillLatest == null &&
+          !refreshPortal &&
+          _lastGoodPortalFirmware != null &&
+          _lastGoodPortalFirmwareDeviceId == (deviceId ?? '')) {
         grillLatest = _lastGoodPortalFirmware;
       }
       final s = state.value;
+      // The radio catalog is what Update installs. Prefer it when the check
+      // just finished, so a Stable phone fetch cannot offer a Core image
+      // this Development controller will refuse as current.
+      final fromGrill = _catalogFromGrill(s, hw);
+      if (fromGrill != null) {
+        final portalCore = grillLatest?['core'];
+        final portalComms = grillLatest?['comms'];
+        final grillCore = fromGrill['core'];
+        final grillComms = fromGrill['comms'];
+        grillLatest = <String, dynamic>{
+          ...?grillLatest,
+          ...fromGrill,
+          if (grillCore is Map)
+            'core': <String, dynamic>{
+              ...Map<String, dynamic>.from(grillCore),
+              if (portalCore is Map &&
+                  portalCore['version']?.toString() ==
+                      grillCore['version']?.toString() &&
+                  portalCore['alert_user'] == true)
+                'alert_user': true,
+            },
+          if (grillComms is Map)
+            'comms': <String, dynamic>{
+              ...Map<String, dynamic>.from(grillComms),
+              if (portalComms is Map &&
+                  portalComms['version']?.toString() ==
+                      grillComms['version']?.toString() &&
+                  portalComms['alert_user'] == true)
+                'alert_user': true,
+            },
+        };
+        if (grillLatest['core'] is Map &&
+            (grillLatest['core'] as Map)['alert_user'] == true) {
+          grillLatest['alert_user'] = true;
+        }
+      }
       final installedGrill = s.firmwareVersion.trim();
       final installedComms = s.commsFw.trim();
       if (grillLatest == null && refreshPortal) {

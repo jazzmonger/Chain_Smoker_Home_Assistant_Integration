@@ -464,6 +464,10 @@ class GrillMqtt {
           return next;
         }
         next.addAll(decoded);
+        if (topic.endsWith('/telemetry/actuators') &&
+            !decoded.containsKey('alert')) {
+          next.remove('alert');
+        }
         return next;
       }
       return next;

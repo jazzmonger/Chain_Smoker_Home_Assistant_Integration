@@ -7,6 +7,7 @@ import '../models/device_state.dart';
 import '../models/esphome_entities.dart';
 import '../models/live_probes.dart';
 import '../portal_api.dart';
+import '../recipe_form.dart';
 import '../temp_history.dart';
 
 class AugerSeg {
@@ -62,11 +63,15 @@ class DemoCook extends ChangeNotifier {
   final ValueNotifier<int> recipeAlertSeq = ValueNotifier(0);
   String recipeAlertText = '';
 
-  /// Cook seconds into the chicken playback. Null when it is not running.
-  int? _chickenCookT;
+  /// Cook seconds into a demo recipe playback. Null when none is running.
+  int? _playCookT;
 
-  /// Left edge of the chicken graph, so the axis starts at lighting.
-  DateTime? _chickenT0;
+  /// Left edge of a recipe graph, so the axis starts at lighting.
+  DateTime? _playT0;
+
+  String? _playId;
+  int _playStep = 0;
+  bool _playPaused = false;
 
   /// Lighting is long enough to see, then two hours of smoke and two of heat.
   static const int _chickenLightCook = 25 * 60;
@@ -78,6 +83,16 @@ class DemoCook extends ChangeNotifier {
   /// The whole cook draws in about this many wall-clock seconds.
   static const int _chickenWallSec = 36;
   static const int _chickenStep = _chickenTotalCook ~/ _chickenWallSec;
+
+  static const int _porkLightCook = 25 * 60;
+  static const int _porkSmokeCook = 3 * 3600;
+  static const int _porkTotalCook = _porkLightCook + _porkSmokeCook;
+  static const int _porkWallSec = 28;
+  static const int _porkStep = _porkTotalCook ~/ _porkWallSec;
+
+  static const int _brisketWallSec = 42;
+  static const int _brisketStep = _cookDurationSec ~/ _brisketWallSec;
+  static const int _brisketHoldEnd = 15 * 3600;
 
   int _simSec = 0;
   String _cookMode = 'Heat';
@@ -248,49 +263,211 @@ class DemoCook extends ChangeNotifier {
     deltaF: 2,
   );
 
+  static const _brisketSteps = <Map<String, dynamic>>[
+    {
+      'action': 'notify',
+      'message': 'Recipe Brisket on {smokername} is starting up.',
+      'notify_app': true,
+    },
+    {
+      'action': 'heat',
+      'setpoint_f': 225,
+      'until': {'duration_min': 900, 'duration_s': 54000},
+    },
+    {
+      'action': 'heat',
+      'setpoint_f': 275,
+      'until': {
+        'kind': 'probe',
+        'index': 1,
+        'temp_f': 206,
+        'probe': {'index': 1, 'temp_f': 206},
+      },
+    },
+    {
+      'action': 'off',
+      'until': {'kind': 'immediate'},
+    },
+  ];
+
+  static const _porkSteps = <Map<String, dynamic>>[
+    {
+      'action': 'notify',
+      'message': 'Recipe Pork shoulder on {smokername} is starting up.',
+      'notify_app': true,
+    },
+    {
+      'action': 'smoke',
+      'p_index': 2,
+      'smoke_level': '3',
+      'until': {
+        'kind': 'probe',
+        'index': 2,
+        'temp_f': 195,
+        'probe': {'index': 2, 'temp_f': 195},
+      },
+    },
+    {
+      'action': 'off',
+      'until': {'kind': 'immediate'},
+    },
+  ];
+
+  static const _chickenSteps = <Map<String, dynamic>>[
+    {
+      'action': 'notify',
+      'message': 'Recipe Chicken on {smokername} is starting up.',
+      'notify_app': true,
+    },
+    {
+      'action': 'smoke',
+      'p_index': 2,
+      'smoke_level': '3',
+      'until': {'duration_min': 120, 'duration_s': 7200, 'hours': 2},
+    },
+    {
+      'action': 'notify',
+      'message': 'Smoke is finished and heat is starting.',
+      'notify_app': true,
+    },
+    {
+      'action': 'heat',
+      'setpoint_f': 325,
+      'until': {
+        'kind': 'probe',
+        'index': 1,
+        'temp_f': 155,
+        'probe': {'index': 1, 'temp_f': 155},
+      },
+    },
+    {
+      'action': 'off',
+      'until': {'kind': 'immediate'},
+    },
+  ];
+
+  static List<String> _linesFor(List<Map<String, dynamic>> steps) {
+    return [for (final step in steps) plainStepLine(_formFromStored(step))];
+  }
+
+  static Map<String, dynamic> _formFromStored(Map<String, dynamic> step) {
+    final action = step['action']?.toString() ?? '';
+    if (action == 'off') return {'action': 'off', 'until_kind': 'immediate'};
+    if (action == 'notify') {
+      return {
+        'action': 'notify',
+        'message': step['message'] ?? '',
+        'wait_user': step['wait_user'] == true,
+      };
+    }
+    final until = step['until'];
+    final form = <String, dynamic>{
+      'action': action,
+      'setpoint_f': step['setpoint_f'] ?? 225,
+      'smoke_level': _smokeLevelLabel(step),
+      'wait_target': step['wait_target'] == true,
+    };
+    if (until is Map) {
+      final probe = until['probe'];
+      if (until['kind'] == 'probe' || probe is Map) {
+        final p = probe is Map ? probe : until;
+        form['until_kind'] = 'probe';
+        form['probe_index'] = p['index'];
+        form['probe_temp_f'] = p['temp_f'];
+      } else if (until['duration_s'] is num || until['duration_min'] is num) {
+        final sec = until['duration_s'] is num
+            ? (until['duration_s'] as num).round()
+            : ((until['duration_min'] as num) * 60).round();
+        form['until_kind'] = 'duration_min';
+        form['duration_h'] = sec ~/ 3600;
+        form['duration_m'] = (sec % 3600) ~/ 60;
+        form['duration_s'] = sec % 60;
+      }
+    }
+    return form;
+  }
+
+  static String _smokeLevelLabel(Map<String, dynamic> step) {
+    final raw = step['smoke_level']?.toString() ?? '';
+    if (raw == 'Adaptive') return 'Adaptive';
+    if (raw.startsWith('P') && raw.length == 2) {
+      final n = int.tryParse(raw.substring(1));
+      if (n != null) return '${n + 1}';
+    }
+    if (raw.isNotEmpty) return raw;
+    if (step['p_index'] is num) {
+      return '${(step['p_index'] as num).round() + 1}';
+    }
+    return '3';
+  }
+
   /// View-only account recipes, same shape as the portal list.
-  static const recipes = PortalRecipeList.ready([
+  static final recipes = PortalRecipeList.ready([
     PortalRecipe(
       id: 'demo-brisket',
       name: 'Brisket',
-      lines: [
-        'Heat at 225 F for 15.0 hours',
-        'Heat at 275 F until probe 1 reaches 206 F',
-        'Turn off',
-      ],
+      lines: _linesFor(_brisketSteps),
+      steps: _brisketSteps,
     ),
     PortalRecipe(
       id: 'demo-pork',
       name: 'Pork shoulder',
-      lines: [
-        'Smoke at 225 F (P2) until probe 2 reaches 195 F',
-        'Turn off',
-      ],
+      lines: _linesFor(_porkSteps),
+      steps: _porkSteps,
     ),
     PortalRecipe(
       id: 'demo-chicken',
       name: 'Chicken',
-      lines: [
-        'Notify by app notification: Recipe Chicken on {smokername} is starting up.',
-        'Smoking at level 3 for 2 h',
-        'Notify by app notification: Smoke is finished and heat is starting.',
-        'Heat at 325 F until probe 1 reaches 155 F',
-        'Turn off Smoker',
-      ],
+      lines: _linesFor(_chickenSteps),
+      steps: _chickenSteps,
     ),
   ]);
 
+  static PortalRecipe? recipeById(String id) {
+    for (final recipe in recipes.recipes) {
+      if (recipe.id == id) return recipe;
+    }
+    return null;
+  }
+
   TempHistory get meatHist => probeHistFor(meatHistoryKey);
 
-  /// Span the Control graph opens on. Chicken uses its own cook, not 18 h.
-  Duration get graphWindow => _chickenT0 != null
-      ? const Duration(seconds: _chickenTotalCook)
-      : cookDuration;
+  /// Span the Control graph opens on. A recipe cook uses its own length.
+  Duration get graphWindow {
+    if (_playT0 == null) return cookDuration;
+    return Duration(seconds: _playTotalCook);
+  }
+
+  int get _playTotalCook {
+    switch (_playId) {
+      case 'demo-chicken':
+        return _chickenTotalCook;
+      case 'demo-pork':
+        return _porkTotalCook;
+      case 'demo-brisket':
+        return _cookDurationSec;
+      default:
+        return _cookDurationSec;
+    }
+  }
+
+  int get _playAdvance {
+    switch (_playId) {
+      case 'demo-chicken':
+        return _chickenStep;
+      case 'demo-pork':
+        return _porkStep;
+      case 'demo-brisket':
+        return _brisketStep;
+      default:
+        return 1;
+    }
+  }
 
   /// Start of the cook on the wall clock (left edge of the full graph).
   DateTime? get cookStartedAt {
-    final chicken = _chickenT0;
-    if (chicken != null) return chicken;
+    final play = _playT0;
+    if (play != null) return play;
     final origin = _origin;
     if (origin == null) return null;
     return origin.subtract(const Duration(seconds: _cookDurationSec));
@@ -309,8 +486,7 @@ class DemoCook extends ChangeNotifier {
     stop();
     assert(setpointF.isFinite);
     running = true;
-    _chickenCookT = null;
-    _chickenT0 = null;
+    _clearPlay();
     _simSec = _cookDurationSec;
     _userSetpoint = null;
     _fanOverride = null;
@@ -341,6 +517,7 @@ class DemoCook extends ChangeNotifier {
         cookRunS: _cookDurationSec,
         chamberF: snap.chamber,
         firepotF: snap.firepot,
+        firepotTc: true,
         pelletPct: snap.pellet,
         fanOn: true,
         augerOn: snap.augerOn,
@@ -370,8 +547,7 @@ class DemoCook extends ChangeNotifier {
     _primeTimer = null;
     if (_auger) _applyAuger(false);
     running = false;
-    _chickenCookT = null;
-    _chickenT0 = null;
+    _clearPlay();
     _userSetpoint = null;
     _fanOverride = null;
     _augerOverride = null;
@@ -396,8 +572,8 @@ class DemoCook extends ChangeNotifier {
 
   void powerOff() {
     if (!running) return;
-    final cancelRecipe = _chickenCookT != null;
-    _chickenCookT = null;
+    final cancelRecipe = _playCookT != null || state.recipeStatus == 'running';
+    _clearPlay(keepGraph: _playT0 != null);
     _primeTimer?.cancel();
     _primeTimer = null;
     _fanOverride = null;
@@ -421,45 +597,87 @@ class DemoCook extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// Start one of the listed demo cooks and mark recipe mode running.
-  /// Chicken plays smoke, then heat to 155 F, with a notification at each change.
-  void startRecipe(PortalRecipe recipe) {
+  /// Load a demo recipe without starting it. The Recipes page shows Start.
+  void loadRecipe(PortalRecipe recipe) {
     if (!running) return;
-    _chickenCookT = null;
-    _primeTimer?.cancel();
-    _primeTimer = null;
-    _cooldownT = 0;
-    if (recipe.id == 'demo-chicken') {
-      _beginChicken();
+    if (state.recipeId == recipe.id &&
+        (state.recipeStatus == 'running' || state.recipeStatus == 'done')) {
       notifyListeners();
       return;
     }
-    final smoke = recipe.id == 'demo-pork';
-    _cookMode = smoke ? 'Smoke' : 'Heat';
-    if (smoke) {
-      _pLevel = 'P2';
-      _userSetpoint = null;
-    } else {
-      _userSetpoint = 225;
-    }
+    _clearPlay();
     state = state.copyWith(
-      go: true,
-      cookMode: _cookMode,
-      pLevel: _pLevel,
-      setpointF: _displaySetpoint,
-      statusMsg: smoke ? 'Smoking' : 'Heating',
-      fanOn: true,
       recipeId: recipe.id,
       recipeWaitingName: recipe.name,
-      recipeStatus: 'running',
+      recipeStatus: 'waiting',
+      recipeWaiting: true,
       recipeStep: 0,
       recipeStepCount: recipe.lines.length,
       recipeRemainingS: -1,
       recipeWaitTemp: false,
       recipeSuspended: false,
-      recipeWaiting: false,
     );
     notifyListeners();
+  }
+
+  /// Start one of the listed demo cooks and mark recipe mode running.
+  void startRecipe(PortalRecipe recipe) {
+    if (!running) return;
+    _clearPlay();
+    _primeTimer?.cancel();
+    _primeTimer = null;
+    _cooldownT = 0;
+    _playPaused = false;
+    if (recipe.id == 'demo-chicken') {
+      _beginChicken();
+      notifyListeners();
+      return;
+    }
+    if (recipe.id == 'demo-pork') {
+      _beginPork();
+      notifyListeners();
+      return;
+    }
+    if (recipe.id == 'demo-brisket') {
+      _beginBrisket();
+      notifyListeners();
+      return;
+    }
+  }
+
+  void suspendRecipe() {
+    if (!running || _playCookT == null) return;
+    _playPaused = true;
+    state = state.copyWith(recipeSuspended: true);
+    notifyListeners();
+  }
+
+  void resumeRecipe() {
+    if (!running || _playCookT == null) return;
+    _playPaused = false;
+    state = state.copyWith(recipeSuspended: false);
+    notifyListeners();
+  }
+
+  void skipRecipe() {
+    if (!running || _playCookT == null || _playPaused) return;
+    _finishPlayStep();
+    notifyListeners();
+  }
+
+  void cancelRecipe() {
+    if (!running) return;
+    powerOff();
+  }
+
+  void _clearPlay({bool keepGraph = false}) {
+    _playCookT = null;
+    if (!keepGraph) {
+      _playT0 = null;
+      _playId = null;
+    }
+    _playStep = 0;
+    _playPaused = false;
   }
 
   void _postRecipeAlert(String text) {
@@ -467,19 +685,37 @@ class DemoCook extends ChangeNotifier {
     recipeAlertSeq.value = recipeAlertSeq.value + 1;
   }
 
-  void _beginChicken() {
-    _clearChickenGraph();
-    _chickenT0 = DateTime.now().subtract(
-      const Duration(seconds: _chickenTotalCook),
-    );
-    _chickenCookT = 0;
+  void _beginPlayGraph(String id, int totalCook) {
+    _clearPlayGraph();
+    _playId = id;
+    _playT0 = DateTime.now().subtract(Duration(seconds: totalCook));
+    _playCookT = 0;
+    _playStep = 0;
     _userSetpoint = null;
-    _postRecipeAlert('Recipe Chicken on $controllerName is starting up.');
-    _pushChicken(0);
-    _applyChickenLive(0);
   }
 
-  void _clearChickenGraph() {
+  void _beginChicken() {
+    _beginPlayGraph('demo-chicken', _chickenTotalCook);
+    _postRecipeAlert('Recipe Chicken on $controllerName is starting up.');
+    _pushPlay(0);
+    _applyPlayLive(0);
+  }
+
+  void _beginPork() {
+    _beginPlayGraph('demo-pork', _porkTotalCook);
+    _postRecipeAlert('Recipe Pork shoulder on $controllerName is starting up.');
+    _pushPlay(0);
+    _applyPlayLive(0);
+  }
+
+  void _beginBrisket() {
+    _beginPlayGraph('demo-brisket', _cookDurationSec);
+    _postRecipeAlert('Recipe Brisket on $controllerName is starting up.');
+    _pushPlay(0);
+    _applyPlayLive(0);
+  }
+
+  void _clearPlayGraph() {
     chamberHist.clear();
     errorHist.clear();
     firepotHist.clear();
@@ -491,16 +727,47 @@ class DemoCook extends ChangeNotifier {
     _auger = false;
   }
 
-  _ChickenFrame _chickenFrame(int cookT) {
+  _PlayFrame _playFrame(int cookT) {
+    switch (_playId) {
+      case 'demo-pork':
+        return _porkFrame(cookT);
+      case 'demo-brisket':
+        return _brisketFrame(cookT);
+      default:
+        return _chickenFrame(cookT);
+    }
+  }
+
+  _PlayFrame _chickenFrame(int cookT) {
     final t = cookT.clamp(0, _chickenTotalCook);
+    final smokeEnd = _chickenLightCook + _chickenSmokeCook;
+    if (t <= 0) {
+      final snap = _snapshot(0);
+      return _PlayFrame(
+        chamber: snap.chamber,
+        firepot: snap.firepot,
+        probe: 42,
+        probe2: 44,
+        setpoint: 225,
+        status: 'Lighting',
+        mode: 'Heat',
+        pLevel: 'P2',
+        hotrod: snap.hotrod,
+        auger: snap.augerOn,
+        step: 0,
+        waitTemp: false,
+        remainingS: -1,
+      );
+    }
     if (t < _chickenLightCook) {
       final u = t / _chickenLightCook;
       final real = (u * (_keepFireEnd - 1)).round();
       final snap = _snapshot(real);
-      return _ChickenFrame(
+      return _PlayFrame(
         chamber: snap.chamber,
         firepot: snap.firepot,
         probe: 42 + 6 * u,
+        probe2: 44 + 6 * u,
         setpoint: 225,
         status: 'Lighting',
         mode: 'Heat',
@@ -509,17 +776,18 @@ class DemoCook extends ChangeNotifier {
         auger: snap.augerOn,
         step: 1,
         waitTemp: false,
+        remainingS: _wallRemain(smokeEnd - t, _chickenStep),
       );
     }
-    final smokeEnd = _chickenLightCook + _chickenSmokeCook;
     if (t < smokeEnd) {
       final u = (t - _chickenLightCook) / _chickenSmokeCook;
       final e = _ease(u);
       final chamber = _chickenSmokeChamber(t);
-      return _ChickenFrame(
+      return _PlayFrame(
         chamber: chamber,
         firepot: 330 + 20 * math.sin(t / 180),
         probe: 48 + (110 - 48) * e,
+        probe2: 50 + (118 - 50) * e,
         setpoint: 225,
         status: 'Smoking',
         mode: 'Smoke',
@@ -528,6 +796,25 @@ class DemoCook extends ChangeNotifier {
         auger: _smokeAugerOn(t),
         step: 1,
         waitTemp: false,
+        remainingS: _wallRemain(smokeEnd - t, _chickenStep),
+      );
+    }
+    if (t < smokeEnd + _chickenStep) {
+      final from = _chickenSmokeChamber(smokeEnd);
+      return _PlayFrame(
+        chamber: from,
+        firepot: 350,
+        probe: 110,
+        probe2: 118,
+        setpoint: 325,
+        status: 'Heating',
+        mode: 'Heat',
+        pLevel: 'P2',
+        hotrod: false,
+        auger: true,
+        step: 2,
+        waitTemp: false,
+        remainingS: -1,
       );
     }
     // Setpoint steps up. The pit climbs to it, then holds for the rest of the cook.
@@ -538,10 +825,11 @@ class DemoCook extends ChangeNotifier {
     final chamber = u < approach
         ? from + (325 - from) * _ease(u / approach)
         : 325 + math.sin(t / 500) * 1.5;
-    return _ChickenFrame(
+    return _PlayFrame(
       chamber: chamber,
       firepot: 360 + 15 * math.sin(t / 140),
       probe: 110 + (155 - 110) * e,
+      probe2: 118 + (162 - 118) * e,
       setpoint: 325,
       status: 'Heating',
       mode: 'Heat',
@@ -550,7 +838,129 @@ class DemoCook extends ChangeNotifier {
       auger: _pidAugerOn(t, chamber, 325),
       step: 3,
       waitTemp: true,
+      remainingS: -1,
     );
+  }
+
+  _PlayFrame _porkFrame(int cookT) {
+    final t = cookT.clamp(0, _porkTotalCook);
+    if (t <= 0) {
+      final snap = _snapshot(0);
+      return _PlayFrame(
+        chamber: snap.chamber,
+        firepot: snap.firepot,
+        probe: 42,
+        probe2: 44,
+        setpoint: 225,
+        status: 'Lighting',
+        mode: 'Heat',
+        pLevel: 'P2',
+        hotrod: snap.hotrod,
+        auger: snap.augerOn,
+        step: 0,
+        waitTemp: false,
+        remainingS: -1,
+      );
+    }
+    if (t < _porkLightCook) {
+      final u = t / _porkLightCook;
+      final real = (u * (_keepFireEnd - 1)).round();
+      final snap = _snapshot(real);
+      return _PlayFrame(
+        chamber: snap.chamber,
+        firepot: snap.firepot,
+        probe: 42 + 8 * u,
+        probe2: 44 + 10 * u,
+        setpoint: 225,
+        status: 'Lighting',
+        mode: 'Heat',
+        pLevel: 'P2',
+        hotrod: snap.hotrod,
+        auger: snap.augerOn,
+        step: 1,
+        waitTemp: true,
+        remainingS: -1,
+      );
+    }
+    final u = ((t - _porkLightCook) / _porkSmokeCook).clamp(0.0, 1.0);
+    final e = _ease(u);
+    final chamber = 150 + 10 * math.sin(2 * math.pi * (t - _porkLightCook) / (10 * 60));
+    return _PlayFrame(
+      chamber: chamber,
+      firepot: 330 + 18 * math.sin(t / 160),
+      probe: 50 + (188 - 50) * e,
+      probe2: 54 + (195 - 54) * e,
+      setpoint: 225,
+      status: 'Smoking',
+      mode: 'Smoke',
+      pLevel: 'P2',
+      hotrod: false,
+      auger: _smokeAugerOn(t),
+      step: 1,
+      waitTemp: true,
+      remainingS: -1,
+    );
+  }
+
+  _PlayFrame _brisketFrame(int cookT) {
+    final t = cookT.clamp(0, _cookDurationSec);
+    final snap = _snapshot(t);
+    final point = _probeTemp(t, 0);
+    final flat = _probeTemp(t, 1);
+    if (t <= 0) {
+      return _PlayFrame(
+        chamber: snap.chamber,
+        firepot: snap.firepot,
+        probe: point,
+        probe2: flat,
+        setpoint: 225,
+        status: snap.status,
+        mode: 'Heat',
+        pLevel: 'P2',
+        hotrod: snap.hotrod,
+        auger: snap.augerOn,
+        step: 0,
+        waitTemp: false,
+        remainingS: -1,
+      );
+    }
+    if (t < _brisketHoldEnd) {
+      return _PlayFrame(
+        chamber: snap.chamber,
+        firepot: snap.firepot,
+        probe: point,
+        probe2: flat,
+        setpoint: 225,
+        status: snap.status,
+        mode: 'Heat',
+        pLevel: 'P2',
+        hotrod: snap.hotrod,
+        auger: snap.augerOn,
+        step: 1,
+        waitTemp: false,
+        remainingS: _wallRemain(_brisketHoldEnd - t, _brisketStep),
+      );
+    }
+    return _PlayFrame(
+      chamber: snap.chamber,
+      firepot: snap.firepot,
+      probe: point,
+      probe2: flat,
+      setpoint: 275,
+      status: 'Heating',
+      mode: 'Heat',
+      pLevel: 'P2',
+      hotrod: false,
+      auger: snap.augerOn,
+      step: 2,
+      waitTemp: true,
+      remainingS: -1,
+    );
+  }
+
+  int _wallRemain(int cookLeft, int cookPerWall) {
+    if (cookLeft <= 0 || cookPerWall <= 0) return 0;
+    return (cookLeft / cookPerWall).ceil();
   }
 
   /// Smoke pit swings between 140 F and 160 F about every 10 minutes.
@@ -564,26 +974,27 @@ class DemoCook extends ChangeNotifier {
     return from + (wave - from) * _ease(elapsed / settle);
   }
 
-  void _pushChicken(int cookT) {
-    final start = _chickenT0;
+  void _pushPlay(int cookT) {
+    final start = _playT0;
     if (start == null) return;
-    final f = _chickenFrame(cookT);
+    final f = _playFrame(cookT);
     final at = start.add(Duration(seconds: cookT));
     chamberHist.push(f.chamber, force: true, at: at);
     firepotHist.push(f.firepot, force: true, at: at);
     setpointHist.push(f.setpoint, force: true, at: at);
     errorHist.push(f.chamber - f.setpoint, force: true, at: at);
     probeHistFor(meatHistoryKey).push(f.probe, force: true, at: at);
+    probeHistFor('local:meat2').push(f.probe2, force: true, at: at);
     _applyAuger(f.auger, at: at);
   }
 
-  void _applyChickenLive(int cookT) {
-    final f = _chickenFrame(cookT);
+  void _applyPlayLive(int cookT) {
+    final f = _playFrame(cookT);
+    final recipe = recipeById(_playId ?? '');
     _cookMode = f.mode;
     _pLevel = f.pLevel;
-    _userSetpoint = f.mode == 'Heat' && cookT >= _chickenLightCook + _chickenSmokeCook
-        ? 325
-        : null;
+    _userSetpoint = f.mode == 'Heat' ? f.setpoint : null;
+    _playStep = f.step;
     state = state.copyWith(
       go: true,
       cookMode: f.mode,
@@ -595,20 +1006,21 @@ class DemoCook extends ChangeNotifier {
       fanOn: true,
       augerOn: f.auger,
       hotrodOn: f.hotrod,
-      recipeId: 'demo-chicken',
-      recipeWaitingName: 'Chicken',
+      recipeId: recipe?.id ?? _playId ?? '',
+      recipeWaitingName: recipe?.name ?? '',
       recipeStatus: 'running',
+      recipeWaiting: false,
       recipeStep: f.step,
-      recipeStepCount: 5,
-      recipeRemainingS: -1,
+      recipeStepCount: recipe?.lines.length ?? 0,
+      recipeRemainingS: f.remainingS,
       recipeWaitTemp: f.waitTemp,
-      recipeSuspended: false,
+      recipeSuspended: _playPaused,
     );
-    _syncProbes(_simSec);
-    _setPointProbe(f.probe);
+    _syncProbes(_playId == 'demo-brisket' ? cookT : _simSec);
+    _setPlayProbes(f.probe, f.probe2);
   }
 
-  void _setPointProbe(double f) {
+  void _setPlayProbes(double point, double flat) {
     final cur = state.probesLocal.probes;
     if (cur.isEmpty) return;
     state = state.copyWith(
@@ -619,42 +1031,113 @@ class DemoCook extends ChangeNotifier {
                 ? LiveProbeReading(
                     id: cur[i].id,
                     label: cur[i].label,
-                    tempF: f,
+                    tempF: point,
                     colorHex: cur[i].colorHex,
                   )
-                : cur[i],
+                : i == 1
+                    ? LiveProbeReading(
+                        id: cur[i].id,
+                        label: cur[i].label,
+                        tempF: flat,
+                        colorHex: cur[i].colorHex,
+                      )
+                    : cur[i],
         ],
       ),
     );
   }
 
-  void _advanceChicken() {
-    final prev = _chickenCookT ?? 0;
-    var next = prev + _chickenStep;
-    if (next > _chickenTotalCook) next = _chickenTotalCook;
-    final smokeEnd = _chickenLightCook + _chickenSmokeCook;
-    if (prev < smokeEnd && next >= smokeEnd) {
-      _postRecipeAlert('Smoke is finished and heat is starting.');
+  void _finishPlayStep() {
+    final recipe = recipeById(_playId ?? '');
+    if (recipe == null) return;
+    final last = recipe.lines.length - 1;
+    if (_playStep >= last) {
+      _completePlay();
+      return;
+    }
+    final next = _playStep + 1;
+    if (next >= last) {
+      _completePlay();
+      return;
+    }
+    _playStep = next;
+    final cookT = _cookTForStep(next);
+    _playCookT = cookT;
+    _applyPlayLive(cookT);
+  }
+
+  int _cookTForStep(int step) {
+    switch (_playId) {
+      case 'demo-chicken':
+        if (step <= 0) return 0;
+        if (step == 1) return 1;
+        if (step == 2) return _chickenLightCook + _chickenSmokeCook;
+        if (step == 3) return _chickenLightCook + _chickenSmokeCook + _chickenStep;
+        return _chickenTotalCook;
+      case 'demo-pork':
+        if (step <= 0) return 0;
+        if (step == 1) return 1;
+        return _porkTotalCook;
+      case 'demo-brisket':
+        if (step <= 0) return 0;
+        if (step == 1) return 1;
+        if (step == 2) return _brisketHoldEnd;
+        return _cookDurationSec;
+      default:
+        return _playCookT ?? 0;
+    }
+  }
+
+  void _completePlay() {
+    final id = _playId;
+    final recipe = recipeById(id ?? '');
+    final last = (recipe?.lines.length ?? 1) - 1;
+    if (id == 'demo-chicken') {
+      _postRecipeAlert('Probe 1 reached 155 F.');
+      _setPlayProbes(155, 162);
+    } else if (id == 'demo-pork') {
+      _postRecipeAlert('Probe 2 reached 195 F.');
+      _setPlayProbes(188, 195);
+    } else if (id == 'demo-brisket') {
+      _postRecipeAlert('Probe 1 reached 206 F.');
+      _setPlayProbes(206, 210);
+    }
+    state = state.copyWith(
+      recipeStatus: 'done',
+      recipeStep: last < 0 ? 0 : last,
+      recipeWaitTemp: false,
+      recipeRemainingS: -1,
+    );
+    _clearPlay(keepGraph: true);
+    powerOff();
+  }
+
+  void _advancePlay() {
+    if (_playPaused) {
+      _applyPlayLive(_playCookT ?? 0);
+      return;
+    }
+    final prev = _playCookT ?? 0;
+    var next = prev + _playAdvance;
+    final total = _playTotalCook;
+    if (next > total) next = total;
+    if (_playId == 'demo-chicken') {
+      final smokeEnd = _chickenLightCook + _chickenSmokeCook;
+      if (prev < smokeEnd && next >= smokeEnd) {
+        _postRecipeAlert('Smoke is finished and heat is starting.');
+      }
     }
     var t = prev;
     while (t < next) {
       var n = t + 30;
       if (n > next) n = next;
-      _pushChicken(n);
+      _pushPlay(n);
       t = n;
     }
-    _chickenCookT = next;
-    _applyChickenLive(next);
-    if (next < _chickenTotalCook) return;
-    _chickenCookT = null;
-    _postRecipeAlert('Probe 1 reached 155 F.');
-    _setPointProbe(155);
-    state = state.copyWith(
-      recipeStatus: 'done',
-      recipeStep: 4,
-      recipeWaitTemp: false,
-    );
-    powerOff();
+    _playCookT = next;
+    _applyPlayLive(next);
+    if (next < total) return;
+    _completePlay();
   }
 
   void setCookMode(String mode) {
@@ -793,11 +1276,28 @@ class DemoCook extends ChangeNotifier {
       'pellet_tof_enabled': s.pelletTofEnabled,
       'p_off_s': [40, 50, 60, 70, 80, 180],
       'meat_probe_en': [1, 1, 1, 1],
-      'meat_probe_cal_f': [0, 0, 0, 0],
+      'meat_probe_cal_f': [
+        for (var i = 0; i < 4; i++)
+          i < s.meatProbeCalF.length ? s.meatProbeCalF[i] : 0,
+      ],
+      'meat_probe_profile': [
+        for (var i = 0; i < 4; i++)
+          i < s.meatProbeProfile.length ? s.meatProbeProfile[i] : 0,
+      ],
+      'meat_cal': [
+        for (var i = 0; i < 2; i++)
+          {
+            'n': i < s.meatCalNames.length && s.meatCalNames[i].isNotEmpty
+                ? s.meatCalNames[i]
+                : 'Custom ${i + 1}',
+            'u': i < s.meatCalUsed.length && s.meatCalUsed[i] ? 1 : 0,
+          },
+      ],
       'brightness_pct': s.brightnessPct,
       'relight_f': s.relightF,
       'chamber_cal_offset_f': s.chamberCalOffsetF,
       'firepot_tc': s.firepotTc,
+      'cook_diag': false,
       'units_f': s.unitsFahrenheit,
       'childproof_enabled': s.childproofLockEnabled,
       'childproof_idle_min': s.childproofIdleMin,
@@ -880,6 +1380,68 @@ class DemoCook extends ChangeNotifier {
         }
         continue;
       }
+      if (k == 'meat_probe_cal_f' && v is num && fields['meat_probe'] is num) {
+        final idx = (fields['meat_probe'] as num).round() - 1;
+        if (idx >= 0 && idx < 4) {
+          final cal = List<double>.from(state.meatProbeCalF);
+          while (cal.length < 4) {
+            cal.add(0);
+          }
+          cal[idx] = v.toDouble().clamp(-50, 50);
+          state = state.copyWith(meatProbeCalF: cal);
+        }
+        continue;
+      }
+      if (k == 'meat_probe_profile' && v is num && fields['meat_probe'] is num) {
+        final idx = (fields['meat_probe'] as num).round() - 1;
+        if (idx >= 0 && idx < 4) {
+          final profiles = List<int>.from(state.meatProbeProfile);
+          while (profiles.length < 4) {
+            profiles.add(0);
+          }
+          profiles[idx] = v.round();
+          state = state.copyWith(meatProbeProfile: profiles);
+        }
+        continue;
+      }
+      if (k == 'meat_cal_name' && v is String && fields['slot'] is num) {
+        final slot = (fields['slot'] as num).round();
+        if (slot >= 0 && slot < 2) {
+          final names = List<String>.from(state.meatCalNames);
+          while (names.length < 2) {
+            names.add('Custom ${names.length + 1}');
+          }
+          final label = v.trim();
+          if (label.isNotEmpty) {
+            names[slot] = label;
+            state = state.copyWith(meatCalNames: names);
+          }
+        }
+        continue;
+      }
+      if (k == 'meat_cal' && v == 'save' && fields['slot'] is num) {
+        final slot = (fields['slot'] as num).round();
+        if (slot >= 0 && slot < 2) {
+          final used = List<bool>.from(state.meatCalUsed);
+          while (used.length < 2) {
+            used.add(false);
+          }
+          used[slot] = true;
+          var profiles = state.meatProbeProfile;
+          if (fields['meat_probe'] is num) {
+            final idx = (fields['meat_probe'] as num).round() - 1;
+            if (idx >= 0 && idx < 4) {
+              profiles = List<int>.from(profiles);
+              while (profiles.length < 4) {
+                profiles.add(0);
+              }
+              profiles[idx] = 5 + slot;
+            }
+          }
+          state = state.copyWith(meatCalUsed: used, meatProbeProfile: profiles);
+        }
+        continue;
+      }
       if (_tuningNums.containsKey(k) && v is num) {
         _tuningNums[k] = v;
       }
@@ -914,8 +1476,8 @@ class DemoCook extends ChangeNotifier {
   void _tick() {
     if (!running) return;
     _livePhase++;
-    if (_chickenCookT != null) {
-      _advanceChicken();
+    if (_playCookT != null) {
+      _advancePlay();
       if (running) notifyListeners();
       return;
     }
@@ -1276,6 +1838,7 @@ class DemoCook extends ChangeNotifier {
       linkLabel: 'Demo',
       settingsApiAvailable: true,
       pelletTofEnabled: true,
+      pelletSensorInstalled: true,
       pelletWarnPct: base.pelletWarnPct > 0 ? base.pelletWarnPct : 20,
       pelletCalEmptyMm: base.pelletCalEmptyMm > 0 ? base.pelletCalEmptyMm : 200,
       pelletCalFullMm: base.pelletCalFullMm > 0 ? base.pelletCalFullMm : 50,
@@ -1298,6 +1861,9 @@ class DemoCook extends ChangeNotifier {
       themeDark: true,
       brightnessPct: 88,
       unitsFahrenheit: true,
+      meatCalNames: const ['Custom 1', 'Custom 2'],
+      meatCalUsed: const [true, true],
+      meatProbeProfile: const [5, 6, 0, 0],
     );
   }
 
@@ -1357,11 +1923,12 @@ class _Snap {
   final bool augerOn;
 }
 
-class _ChickenFrame {
-  const _ChickenFrame({
+class _PlayFrame {
+  const _PlayFrame({
     required this.chamber,
     required this.firepot,
     required this.probe,
+    required this.probe2,
     required this.setpoint,
     required this.status,
     required this.mode,
@@ -1370,11 +1937,13 @@ class _ChickenFrame {
     required this.auger,
     required this.step,
     required this.waitTemp,
+    required this.remainingS,
   });
 
   final double chamber;
   final double firepot;
   final double probe;
+  final double probe2;
   final double setpoint;
   final String status;
   final String mode;
@@ -1383,4 +1952,5 @@ class _ChickenFrame {
   final bool auger;
   final int step;
   final bool waitTemp;
+  final int remainingS;
 }

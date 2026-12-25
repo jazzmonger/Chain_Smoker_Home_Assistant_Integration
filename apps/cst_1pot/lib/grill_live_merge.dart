@@ -152,6 +152,9 @@ DeviceState applyFirmwareFromLive(DeviceState cur, Map<String, dynamic> j) {
     fwCatCore: j['fw_cat_core'] is String
         ? (j['fw_cat_core'] as String).trim()
         : cur.fwCatCore,
+    fwCatChannel: j['fw_cat_channel'] is String
+        ? (j['fw_cat_channel'] as String).trim()
+        : cur.fwCatChannel,
     fwCatOk: j.containsKey('fw_cat_ok') ? _boolish(j['fw_cat_ok']) : cur.fwCatOk,
     fwCatSeq: j['fw_cat_seq'] is num ? (j['fw_cat_seq'] as num).round() : cur.fwCatSeq,
   );
@@ -354,13 +357,20 @@ DeviceState applySettingsFromLive(DeviceState cur, Map<String, dynamic> j) {
     firepotTc: _liveBool(j['firepot_tc']) ?? cur.firepotTc,
     resumePowerLoss: _liveBool(j['resume_power_loss']) ?? cur.resumePowerLoss,
     resumeMaxS: numOf('resume_max_s')?.round() ?? cur.resumeMaxS,
+    cookDiag: _liveBool(j['cook_diag']) ?? cur.cookDiag,
     pelletWarnPct: numOf('pellet_warn_pct') ?? cur.pelletWarnPct,
     pelletCalEmptyMm: numOf('pellet_empty_mm') ?? cur.pelletCalEmptyMm,
     pelletCalFullMm: numOf('pellet_full_mm') ?? cur.pelletCalFullMm,
     pelletTofEnabled: _liveBool(j['pellet_tof_enabled']) ?? cur.pelletTofEnabled,
     pelletSensorInstalled: pelletSensorFlag(j) ?? cur.pelletSensorInstalled,
-    pelletPct: pelletPct != null && pelletPct >= 0 ? pelletPct : cur.pelletPct,
-    pelletDistanceMm: pelletMm != null && pelletMm >= 0 ? pelletMm : cur.pelletDistanceMm,
+    applyPelletReading: j.containsKey('pellet_level_pct') ||
+        j.containsKey('pellet_distance_mm'),
+    pelletPct: j.containsKey('pellet_level_pct')
+        ? (pelletPct != null && pelletPct >= 0 ? pelletPct : null)
+        : cur.pelletPct,
+    pelletDistanceMm: j.containsKey('pellet_distance_mm')
+        ? (pelletMm != null && pelletMm >= 0 && pelletMm < 8190 ? pelletMm : null)
+        : cur.pelletDistanceMm,
     unitsFahrenheit: _liveBool(j['units_f']) ?? cur.unitsFahrenheit,
     childproofLockEnabled:
         _liveBool(j['childproof_enabled']) ?? cur.childproofLockEnabled,
@@ -389,6 +399,7 @@ const kHeldSettingKeys = <String>{
   'firepot_tc',
   'resume_power_loss',
   'resume_max_s',
+  'cook_diag',
   'pellet_warn_pct',
   'pellet_empty_mm',
   'pellet_full_mm',

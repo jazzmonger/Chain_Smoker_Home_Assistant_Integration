@@ -30,6 +30,7 @@ import '../../temp_units.dart';
 import '../../models/device_state.dart';
 import '../../widgets/onboarding/chain_smoker_logo.dart';
 import 'settings_nav.dart';
+import 'settings_wifi_reconfigure_screen.dart';
 
 abstract final class _Routes {
   static const wifi = '/settings/wifi';
@@ -55,12 +56,14 @@ class SettingsWifiScreen extends StatelessWidget {
     super.key,
     required this.link,
     required this.onOpenConnect,
+    this.demoRunning = false,
   });
 
   static const route = _Routes.wifi;
 
   final EsphomeLink link;
   final VoidCallback onOpenConnect;
+  final bool demoRunning;
 
   @override
   Widget build(BuildContext context) {
@@ -109,6 +112,31 @@ class SettingsWifiScreen extends StatelessWidget {
                   ),
                 ],
               ),
+              if (!demoRunning &&
+                  link.capabilities.wifiProvision &&
+                  link.capabilities.ble)
+                CstSettingsSection(
+                  header: 'Change network',
+                  footer:
+                      'Bluetooth turns on first so this phone stays connected while the controller changes networks.',
+                  children: [
+                    CstSettingsRow(
+                      title: 'Change Wi-Fi network',
+                      subtitle:
+                          'Turns on Bluetooth, then scans from the controller.',
+                      showChevron: true,
+                      onTap: () {
+                        Navigator.of(context).push<void>(
+                          MaterialPageRoute(
+                            builder: (_) => SettingsWifiReconfigureScreen(
+                              link: link,
+                            ),
+                          ),
+                        );
+                      },
+                    ),
+                  ],
+                ),
             ],
           ),
         );
@@ -1104,6 +1132,9 @@ class SettingsPelletCalScreen extends StatefulWidget {
 
 class _SettingsPelletCalScreenState extends State<SettingsPelletCalScreen> {
   Timer? _liveTimer;
+  Timer? _eyeTimer;
+  double? _seenDist;
+  bool _eye = false;
 
   EsphomeLink get link => widget.link;
 
@@ -1111,14 +1142,29 @@ class _SettingsPelletCalScreenState extends State<SettingsPelletCalScreen> {
   void initState() {
     super.initState();
     unawaited(link.setPelletCalLive(true));
+    link.state.addListener(_onPelletReading);
     _liveTimer = Timer.periodic(const Duration(seconds: 1), (_) {
       unawaited(link.refreshPelletLiveReadings());
+    });
+  }
+
+  void _onPelletReading() {
+    final dist = link.state.value.pelletDistanceMm;
+    if (dist == _seenDist) return;
+    _seenDist = dist;
+    if (dist == null) return;
+    _eyeTimer?.cancel();
+    if (mounted) setState(() => _eye = true);
+    _eyeTimer = Timer(const Duration(milliseconds: 200), () {
+      if (mounted) setState(() => _eye = false);
     });
   }
 
   @override
   void dispose() {
     _liveTimer?.cancel();
+    _eyeTimer?.cancel();
+    link.state.removeListener(_onPelletReading);
     unawaited(link.setPelletCalLive(false));
     super.dispose();
   }
@@ -1148,177 +1194,395 @@ class _SettingsPelletCalScreenState extends State<SettingsPelletCalScreen> {
         final pct = link.state.value.pelletPct;
         final pctClamped = pct == null ? 0.0 : pct.clamp(0.0, 100.0);
         final warnV = link.state.value.pelletWarnPct.round();
+        final present = dist != null && dist >= 0 && dist < 8190;
         return GxSettingsScaffold(
-          path: const ['Settings', 'Cook', 'Pellet level'],
+          path: const ['Settings', 'Utilities', 'Pellet level'],
           body: ListView(
             padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
             children: [
-              CstSettingsSection(
-                header: 'Pellet ToF sensor',
-                footer:
-                    'Off stops VL53 reads on I2C. On uses empty/full mm below for level %.',
-                children: [
-                  CstSettingsRow(
-                    title: 'Off',
-                    radio: true,
-                    selected: !tofOn,
-                    onTap: () => _pickTof(context, false),
+              if (!present)
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(4, 12, 4, 8),
+                  child: Text(
+                    'Pellet sensor not available.',
+                    style: TextStyle(color: MoreUi.text, fontSize: 16),
                   ),
-                  CstSettingsRow(
-                    title: 'On (home)',
-                    radio: true,
-                    selected: tofOn,
-                    showTopDivider: true,
-                    onTap: () => _pickTof(context, true),
-                  ),
-                ],
-              ),
-              CstSettingsSection(
-                header: 'Live reading',
-                footer: 'Live distance updates about every 2 s while this screen is open.',
-                children: [
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(16, 14, 16, 6),
-                    child: Text(
-                      dist != null
-                          ? 'Distance: ${dist.round()} mm'
-                          : 'Distance: -- mm',
-                      style: MoreUi.valueStyle.copyWith(color: MoreUi.text),
+                )
+              else ...[
+                CstSettingsSection(
+                  header: 'Pellet sensor',
+                  children: [
+                    CstSettingsRow(
+                      title: 'Sensor on (home)',
+                      radio: true,
+                      selected: tofOn,
+                      onTap: () => _pickTof(context, true),
                     ),
-                  ),
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
-                    child: Text(
-                      pct != null
-                          ? 'Level: ${pct.round()}%'
-                          : 'Level: --%',
-                      style: MoreUi.valueStyle.copyWith(color: MoreUi.text),
+                    CstSettingsRow(
+                      title: 'Sensor off',
+                      radio: true,
+                      selected: !tofOn,
+                      showTopDivider: true,
+                      onTap: () => _pickTof(context, false),
                     ),
-                  ),
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(16, 0, 16, 14),
-                    child: ClipRRect(
-                      borderRadius: BorderRadius.circular(6),
-                      child: LinearProgressIndicator(
-                        value: pct != null ? pctClamped / 100.0 : 0,
-                        minHeight: 14,
-                        backgroundColor: CookTheme.muted.withValues(alpha: 0.35),
-                        color: CookTheme.neon,
+                  ],
+                ),
+                CstSettingsSection(
+                  header: 'Live reading',
+                  children: [
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(16, 14, 16, 6),
+                      child: Row(
+                        children: [
+                          Text(
+                            'Distance: ${dist.round()} mm',
+                            style: MoreUi.valueStyle.copyWith(color: MoreUi.text),
+                          ),
+                          if (_eye) ...[
+                            const SizedBox(width: 8),
+                            const Icon(
+                              Icons.visibility,
+                              size: 18,
+                              color: Color(0xFFEAB308),
+                            ),
+                          ],
+                        ],
                       ),
                     ),
-                  ),
-                ],
-              ),
-              CstSettingsSection(
-                header: 'VL53 ToF calibration',
-                footer: 'Empty = hopper low; full = hopper high (mm).',
-                children: [
-                  CstSettingsRow(
-                    title: 'Empty distance',
-                    trailing: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        settingsStepperButton(
-                          context,
-                          '-',
-                          () => link.setPelletCalEmptyMm(
-                            link.state.value.pelletCalEmptyMm - 5,
-                          ),
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+                      child: Text(
+                        pct != null ? 'Level: ${pct.round()}%' : 'Level: --%',
+                        style: MoreUi.valueStyle.copyWith(color: MoreUi.text),
+                      ),
+                    ),
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(16, 0, 16, 14),
+                      child: ClipRRect(
+                        borderRadius: BorderRadius.circular(6),
+                        child: LinearProgressIndicator(
+                          value: pct != null ? pctClamped / 100.0 : 0,
+                          minHeight: 22,
+                          backgroundColor: const Color(0xFF18181B),
+                          color: const Color(0xFF22D3EE),
                         ),
-                        settingsStepperCenter(
-                          context,
-                          text: '$empty mm',
-                          onTap: () => unawaited(
-                            promptSettingsNumber(
-                              context,
-                              title: 'Empty distance',
-                              initialText: '$empty',
-                              hint: 'mm',
-                              onSubmit: (n) => link.setPelletCalEmptyMm(n),
+                      ),
+                    ),
+                  ],
+                ),
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(4, 4, 4, 8),
+                  child: Column(
+                    children: [
+                      _PelletMarkPill(
+                        label: 'Set low level',
+                        mm: empty,
+                        fill: const Color(0xFF2563EB),
+                        border: const Color(0xFF93C5FD),
+                        ink: const Color(0xFFFAFAFA),
+                        onTap: () => link.setPelletCalEmptyMm(dist),
+                        onMmTap: () => unawaited(
+                          _promptPelletMarkMm(context, link: link, high: false),
+                        ),
+                      ),
+                      const SizedBox(height: 8),
+                      _PelletMarkPill(
+                        label: 'Set high level',
+                        mm: full,
+                        fill: const Color(0xFF0891B2),
+                        border: const Color(0xFF22D3EE),
+                        ink: const Color(0xFF000000),
+                        onTap: () => link.setPelletCalFullMm(dist),
+                        onMmTap: () => unawaited(
+                          _promptPelletMarkMm(context, link: link, high: true),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                CstSettingsSection(
+                  header: 'Low pellet warning',
+                  footer: '5% steps match the controller.',
+                  children: [
+                    CstSettingsRow(
+                      title: 'Warn below',
+                      trailing: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          settingsStepperButton(
+                            context,
+                            '-',
+                            () => link.adjustPelletWarn(-1),
+                          ),
+                          settingsStepperCenter(
+                            context,
+                            text: '$warnV%',
+                            onTap: () => unawaited(
+                              promptSettingsNumber(
+                                context,
+                                title: 'Low pellet warning',
+                                initialText: '$warnV',
+                                hint: '5 to 50',
+                                onSubmit: (n) => link.setPelletWarnPct(n),
+                              ),
                             ),
                           ),
-                        ),
-                        settingsStepperButton(
-                          context,
-                          '+',
-                          () => link.setPelletCalEmptyMm(
-                            link.state.value.pelletCalEmptyMm + 5,
+                          settingsStepperButton(
+                            context,
+                            '+',
+                            () => link.adjustPelletWarn(1),
                           ),
-                        ),
-                      ],
+                        ],
+                      ),
                     ),
-                  ),
-                  CstSettingsRow(
-                    showTopDivider: true,
-                    title: 'Full distance',
-                    trailing: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        settingsStepperButton(
-                          context,
-                          '-',
-                          () => link.setPelletCalFullMm(
-                            link.state.value.pelletCalFullMm - 5,
-                          ),
-                        ),
-                        settingsStepperCenter(
-                          context,
-                          text: '$full mm',
-                          onTap: () => unawaited(
-                            promptSettingsNumber(
-                              context,
-                              title: 'Full distance',
-                              initialText: '$full',
-                              hint: 'mm',
-                              onSubmit: (n) => link.setPelletCalFullMm(n),
-                            ),
-                          ),
-                        ),
-                        settingsStepperButton(
-                          context,
-                          '+',
-                          () => link.setPelletCalFullMm(
-                            link.state.value.pelletCalFullMm + 5,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ],
-              ),
-              CstSettingsSection(
-                header: 'Low pellet warning',
-                footer: '5% steps match the panel SETTINGS row.',
-                children: [
-                  CstSettingsRow(
-                    title: 'Warn below',
-                    trailing: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        settingsStepperButton(context, '-', () => link.adjustPelletWarn(-1)),
-                        settingsStepperCenter(
-                          context,
-                          text: '$warnV%',
-                          onTap: () => unawaited(
-                            promptSettingsNumber(
-                              context,
-                              title: 'Low pellet warning',
-                              initialText: '$warnV',
-                              hint: '5 to 50',
-                              onSubmit: (n) => link.setPelletWarnPct(n),
-                            ),
-                          ),
-                        ),
-                        settingsStepperButton(context, '+', () => link.adjustPelletWarn(1)),
-                      ],
-                    ),
-                  ),
-                ],
-              ),
+                  ],
+                ),
+              ],
             ],
           ),
         );
       },
+    );
+  }
+}
+
+Future<void> _promptPelletMarkMm(
+  BuildContext context, {
+  required EsphomeLink link,
+  required bool high,
+}) async {
+  await showDialog<void>(
+    context: context,
+    builder: (ctx) => _PelletMarkDialog(link: link, high: high),
+  );
+}
+
+class _PelletMarkDialog extends StatefulWidget {
+  const _PelletMarkDialog({required this.link, required this.high});
+
+  final EsphomeLink link;
+  final bool high;
+
+  @override
+  State<_PelletMarkDialog> createState() => _PelletMarkDialogState();
+}
+
+class _PelletMarkDialogState extends State<_PelletMarkDialog> {
+  late int _mm;
+  bool _busy = false;
+  int? _queued;
+
+  int get _minMm => 20;
+  int get _maxMm => widget.high ? 200 : 400;
+
+  @override
+  void initState() {
+    super.initState();
+    _mm = (widget.high
+            ? widget.link.state.value.pelletCalFullMm
+            : widget.link.state.value.pelletCalEmptyMm)
+        .round();
+  }
+
+  int _clamp(int mm) {
+    if (mm < _minMm) {
+      return _minMm;
+    }
+    if (mm > _maxMm) {
+      return _maxMm;
+    }
+    return mm;
+  }
+
+  Future<void> _send(int value) async {
+    if (_busy) {
+      _queued = value;
+      return;
+    }
+    _busy = true;
+    try {
+      if (widget.high) {
+        await widget.link.setPelletCalFullMm(value.toDouble());
+      } else {
+        await widget.link.setPelletCalEmptyMm(value.toDouble());
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('$e')),
+        );
+      }
+    }
+    _busy = false;
+    final queued = _queued;
+    _queued = null;
+    if (queued != null && queued != value) {
+      await _send(queued);
+    }
+  }
+
+  void _setMm(int next) {
+    next = _clamp(next);
+    if (next == _mm) {
+      return;
+    }
+    setState(() => _mm = next);
+    unawaited(_send(next));
+  }
+
+  Future<void> _typeValue() async {
+    await promptSettingsNumber(
+      context,
+      title: widget.high ? 'High level' : 'Low level',
+      initialText: '$_mm',
+      hint: widget.high ? '20 to 200' : '20 to 400',
+      onSubmit: (n) async {
+        _setMm(n.round());
+      },
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      backgroundColor: const Color(0xFF1C1C1E),
+      title: Text(
+        widget.high ? 'High level' : 'Low level',
+        style: TextStyle(color: MoreUi.text),
+      ),
+      content: Row(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          _PelletHoldStepButton(
+            label: '-',
+            onStep: () => _setMm(_mm - 5),
+          ),
+          settingsStepperCenter(
+            context,
+            text: '$_mm mm',
+            onTap: () => unawaited(_typeValue()),
+          ),
+          _PelletHoldStepButton(
+            label: '+',
+            onStep: () => _setMm(_mm + 5),
+          ),
+        ],
+      ),
+      actions: [
+        FilledButton(
+          onPressed: () => Navigator.pop(context),
+          child: const Text('Done'),
+        ),
+      ],
+    );
+  }
+}
+
+class _PelletHoldStepButton extends StatefulWidget {
+  const _PelletHoldStepButton({required this.label, required this.onStep});
+
+  final String label;
+  final VoidCallback onStep;
+
+  @override
+  State<_PelletHoldStepButton> createState() => _PelletHoldStepButtonState();
+}
+
+class _PelletHoldStepButtonState extends State<_PelletHoldStepButton> {
+  Timer? _hold;
+  Timer? _repeat;
+
+  void _stop() {
+    _hold?.cancel();
+    _repeat?.cancel();
+    _hold = null;
+    _repeat = null;
+  }
+
+  void _start() {
+    widget.onStep();
+    _hold = Timer(const Duration(milliseconds: 350), () {
+      _repeat = Timer.periodic(const Duration(milliseconds: 120), (_) {
+        widget.onStep();
+      });
+    });
+  }
+
+  @override
+  void dispose() {
+    _stop();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Listener(
+      onPointerDown: (_) => _start(),
+      onPointerUp: (_) => _stop(),
+      onPointerCancel: (_) => _stop(),
+      child: settingsStepperButton(context, widget.label, () {}),
+    );
+  }
+}
+
+class _PelletMarkPill extends StatelessWidget {
+  const _PelletMarkPill({
+    required this.label,
+    required this.mm,
+    required this.fill,
+    required this.border,
+    required this.ink,
+    required this.onTap,
+    required this.onMmTap,
+  });
+
+  final String label;
+  final int mm;
+  final Color fill;
+  final Color border;
+  final Color ink;
+  final VoidCallback onTap;
+  final VoidCallback onMmTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      children: [
+        Material(
+          color: fill,
+          shape: StadiumBorder(side: BorderSide(color: border)),
+          child: InkWell(
+            customBorder: const StadiumBorder(),
+            onTap: onTap,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+              child: Text(
+                label,
+                style: TextStyle(
+                  color: ink,
+                  fontSize: 15,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+            ),
+          ),
+        ),
+        const Spacer(),
+        Material(
+          type: MaterialType.transparency,
+          child: InkWell(
+            onTap: onMmTap,
+            borderRadius: BorderRadius.circular(6),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+              child: Text(
+                '$mm mm',
+                style: MoreUi.valueStyle.copyWith(color: MoreUi.text),
+              ),
+            ),
+          ),
+        ),
+      ],
     );
   }
 }
@@ -2029,8 +2293,18 @@ class _SettingsFirmwareScreenState extends State<SettingsFirmwareScreen> {
     final target = _targetFirmwareVersion.trim();
     final installed =
         _updateTarget == 'comms' ? s.commsFw.trim() : s.firmwareVersion.trim();
-    if (p < 0 && (noteLower.contains('complete') || noteLower.contains('current'))) {
+    if (p < 0 && noteLower.contains('complete')) {
       _finishUpdateSession(success: true);
+      return;
+    }
+    // "Core is current" ends the wait. It is a successful flash only when the
+    // installed image already matches the version this session started for.
+    if (p < 0 && noteLower.contains('current')) {
+      final caught = _versionsCaughtUp(s, allowEmptyPublished: false);
+      _finishUpdateSession(
+        success: caught,
+        failMessage: caught ? null : (note.isNotEmpty ? note : 'Core is current.'),
+      );
       return;
     }
     if (_controllerUpdate && s.fwTarget != 'core' && !noteLower.contains('core update')) {
@@ -2501,6 +2775,17 @@ class _SettingsFirmwareScreenState extends State<SettingsFirmwareScreen> {
                     color: MoreUi.muted,
                     fontSize: 13,
                     height: 1.35,
+                  ),
+                ),
+              ],
+              if (s.fwCatChannel.trim().toLowerCase() == 'development') ...[
+                const SizedBox(height: 12),
+                Text(
+                  'Channel: Development',
+                  style: TextStyle(
+                    color: MoreUi.statusBusy,
+                    fontSize: 14,
+                    fontWeight: FontWeight.w600,
                   ),
                 ),
               ],

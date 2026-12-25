@@ -121,11 +121,12 @@ class SettingsGroupScreen extends StatelessWidget {
                 SettingsGroupRoutes.beta => _BetaGroup(
                     link: link,
                     s: s,
+                    demo: demo,
                   ),
                 SettingsGroupRoutes.display => _DisplayGroup(s: s),
                 SettingsGroupRoutes.cook => _CookGroup(link: link, s: s),
                 SettingsGroupRoutes.meatProbes =>
-                  _MeatProbesGroup(link: link, s: s),
+                  _MeatProbesGroup(link: link, s: s, demo: demo),
                 _ => const SizedBox.shrink(),
               },
             ],
@@ -186,6 +187,14 @@ class _UtilitiesGroup extends StatelessWidget {
           enabled: primeEnabled,
           showChevron: !live.primeActive,
           onTap: primeEnabled ? () => _tapPrime(context) : null,
+        ),
+        CstSettingsRow(
+          showTopDivider: true,
+          title: 'Pellet level',
+          value: pelletLevelStatus(demo.running ? demo.state : s),
+          showChevron: true,
+          onTap: () =>
+              Navigator.of(context).pushNamed(SettingsPelletCalScreen.route),
         ),
         CstSettingsRow(
           showTopDivider: true,
@@ -361,17 +370,31 @@ class _BetaGroup extends StatelessWidget {
   const _BetaGroup({
     required this.link,
     required this.s,
+    required this.demo,
   });
 
   final EsphomeLink link;
   final DeviceState s;
+  final DemoCook demo;
 
   @override
   Widget build(BuildContext context) {
     return CstSettingsSection(
       footer: 'Tools for test builds.',
       children: [
+        if (!demo.running)
+          CstSettingsRow(
+            title: 'Cook Diagnostics',
+            subtitle:
+                'On: Heat PID internals go to the cloud during a cook. Turns off after 24 hours.',
+            switchValue: s.cookDiag,
+            enabled: s.connected,
+            onSwitchChanged: s.connected
+                ? (on) => unawaited(link.setCookDiag(on))
+                : null,
+          ),
         CstSettingsRow(
+          showTopDivider: !demo.running,
           title: 'Reset panel screen',
           subtitle:
               'Re-inits the display over SPI and redraws the UI. '
@@ -636,15 +659,6 @@ class _CookGroup extends StatelessWidget {
           )
         else if (s.firepotTc)
           resumeRow,
-        if (pelletLevelHardwareAvailableFor(s))
-          CstSettingsRow(
-            showTopDivider: true,
-            title: 'Pellet level',
-            value: s.pelletTofEnabled ? 'On' : 'Off',
-            showChevron: true,
-            onTap: () =>
-                Navigator.of(context).pushNamed(SettingsPelletCalScreen.route),
-          ),
       ],
     );
   }
@@ -658,19 +672,35 @@ class _CookGroup extends StatelessWidget {
 }
 
 class _MeatProbesGroup extends StatelessWidget {
-  const _MeatProbesGroup({required this.link, required this.s});
+  const _MeatProbesGroup({
+    required this.link,
+    required this.s,
+    required this.demo,
+  });
 
   final EsphomeLink link;
   final DeviceState s;
+  final DemoCook demo;
+
+  DeviceState get _live => demo.running ? demo.state : s;
+
+  void _setProbe({required int index, double? calF, int? profileId}) {
+    if (demo.running) {
+      final fields = <String, dynamic>{'meat_probe': index + 1};
+      if (calF != null) fields['meat_probe_cal_f'] = calF;
+      if (profileId != null) fields['meat_probe_profile'] = profileId;
+      demo.applyDemoLinkFields(fields);
+      return;
+    }
+    unawaited(link.setMeatProbe(index: index, calF: calF, profileId: profileId));
+  }
 
   String _offsetLabel(double calF) {
-    final shown = s.unitsFahrenheit ? calF : calF * 5 / 9;
+    final shown = _live.unitsFahrenheit ? calF : calF * 5 / 9;
     final n = shown.round();
     final sign = n > 0 ? '+' : '';
     return '$sign$n ${TempUnits.suffix(s.unitsFahrenheit)}';
   }
-
-  String _readingLabel(int index) => _probeReading(s, index);
 
   static String _probeReading(DeviceState live, int index) {
     final want = 'meat${index + 1}';
@@ -685,8 +715,9 @@ class _MeatProbesGroup extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final cal = s.meatProbeCalF.length >= 4
-        ? s.meatProbeCalF
+    final live = _live;
+    final cal = live.meatProbeCalF.length >= 4
+        ? live.meatProbeCalF
         : const [0.0, 0.0, 0.0, 0.0];
     return Column(
       children: [
@@ -702,12 +733,12 @@ class _MeatProbesGroup extends StatelessWidget {
             children: [
               CstSettingsRow(
                 title: 'Meat probe ${i + 1}',
-                value: _readingLabel(i),
+                value: _probeReading(live, i),
               ),
               CstSettingsRow(
                 showTopDivider: true,
                 title: 'Probe type',
-                value: meatProbeProfileLabel(s, i),
+                value: meatProbeProfileLabel(live, i),
                 showChevron: true,
                 onTap: () => _pickProbeType(context, i),
               ),
@@ -726,11 +757,7 @@ class _MeatProbesGroup extends StatelessWidget {
                     settingsStepperButton(
                       context,
                       '-',
-                      () {
-                        unawaited(
-                          link.setMeatProbe(index: i, calF: cal[i] - 1),
-                        );
-                      },
+                      () => _setProbe(index: i, calF: cal[i] - 1),
                     ),
                     settingsStepperCenter(
                       context,
@@ -740,11 +767,7 @@ class _MeatProbesGroup extends StatelessWidget {
                     settingsStepperButton(
                       context,
                       '+',
-                      () {
-                        unawaited(
-                          link.setMeatProbe(index: i, calF: cal[i] + 1),
-                        );
-                      },
+                      () => _setProbe(index: i, calF: cal[i] + 1),
                     ),
                   ],
                 ),
@@ -760,10 +783,10 @@ class _MeatProbesGroup extends StatelessWidget {
             for (var slot = 0; slot < 2; slot++)
               CstSettingsRow(
                 showTopDivider: slot > 0,
-                title: slot < s.meatCalNames.length && s.meatCalNames[slot].isNotEmpty
-                    ? s.meatCalNames[slot]
+                title: slot < live.meatCalNames.length && live.meatCalNames[slot].isNotEmpty
+                    ? live.meatCalNames[slot]
                     : 'Custom ${slot + 1}',
-                value: slot < s.meatCalUsed.length && s.meatCalUsed[slot] ? 'Calibrated' : 'Not calibrated',
+                value: slot < live.meatCalUsed.length && live.meatCalUsed[slot] ? 'Calibrated' : 'Not calibrated',
                 showChevron: true,
                 onTap: () => _renameCal(context, slot),
               ),
@@ -779,8 +802,8 @@ class _MeatProbesGroup extends StatelessWidget {
               CstSettingsRow(
                 showTopDivider: slot > 0,
                 title: 'Curve ${slot + 1}',
-                value: s.meatProbeCurves.length > slot && s.meatProbeCurves[slot].used
-                    ? s.meatProbeCurves[slot].name
+                value: live.meatProbeCurves.length > slot && live.meatProbeCurves[slot].used
+                    ? live.meatProbeCurves[slot].name
                     : 'Empty',
                 showChevron: true,
                 onTap: () => _editCurve(context, slot),
@@ -794,24 +817,29 @@ class _MeatProbesGroup extends StatelessWidget {
   void _openCal(BuildContext context, int index) {
     Navigator.of(context).push<void>(
       MaterialPageRoute<void>(
-        builder: (_) => ProbeCalWizard(link: link, probeIndex: index),
+        builder: (_) => ProbeCalWizard(
+          link: link,
+          probeIndex: index,
+          demo: demo.running ? demo : null,
+        ),
       ),
     );
   }
 
   Future<void> _pickProbeType(BuildContext context, int index) async {
-    final current = index < s.meatProbeProfile.length ? s.meatProbeProfile[index] : 0;
+    final shown = _live;
+    final current = index < shown.meatProbeProfile.length ? shown.meatProbeProfile[index] : 0;
     final options = <int, String>{
       for (var i = 0; i < meatProbeBuiltinNames.length; i++) i: meatProbeBuiltinNames[i],
     };
     for (var slot = 0; slot < 2; slot++) {
-      final name = slot < s.meatCalNames.length && s.meatCalNames[slot].isNotEmpty
-          ? s.meatCalNames[slot]
+      final name = slot < shown.meatCalNames.length && shown.meatCalNames[slot].isNotEmpty
+          ? shown.meatCalNames[slot]
           : 'Custom ${slot + 1}';
       options[5 + slot] = name;
     }
-    for (var slot = 0; slot < s.meatProbeCurves.length; slot++) {
-      final curve = s.meatProbeCurves[slot];
+    for (var slot = 0; slot < shown.meatProbeCurves.length; slot++) {
+      final curve = shown.meatProbeCurves[slot];
       if (!curve.used) continue;
       options[7 + slot] = curve.name;
     }
@@ -819,6 +847,7 @@ class _MeatProbesGroup extends StatelessWidget {
       MaterialPageRoute<bool>(
         builder: (ctx) => _ProbeTypePage(
           link: link,
+          demo: demo.running ? demo : null,
           probeIndex: index,
           options: options,
           current: current,
@@ -831,14 +860,15 @@ class _MeatProbesGroup extends StatelessWidget {
   }
 
   Future<void> _renameCal(BuildContext context, int slot) async {
-    final current = slot < s.meatCalNames.length && s.meatCalNames[slot].isNotEmpty
-        ? s.meatCalNames[slot]
+    final shown = _live;
+    final current = slot < shown.meatCalNames.length && shown.meatCalNames[slot].isNotEmpty
+        ? shown.meatCalNames[slot]
         : 'Custom ${slot + 1}';
-    await renameMeatCalSlot(context, link, slot, current);
+    await renameMeatCalSlot(context, link, slot, current, demo: demo.running ? demo : null);
   }
 
   Future<void> _editCurve(BuildContext context, int slot) async {
-    final current = slot < s.meatProbeCurves.length ? s.meatProbeCurves[slot] : const MeatProbeCurve();
+    final current = slot < _live.meatProbeCurves.length ? _live.meatProbeCurves[slot] : const MeatProbeCurve();
     final name = TextEditingController(text: current.name);
     final a = TextEditingController(text: current.used ? current.a.toString() : '');
     final b = TextEditingController(text: current.used ? current.b.toString() : '');
@@ -915,19 +945,26 @@ class _ProbeTypePage extends StatelessWidget {
     required this.probeIndex,
     required this.options,
     required this.current,
+    this.demo,
   });
 
   final EsphomeLink link;
+  final DemoCook? demo;
   final int probeIndex;
   final Map<int, String> options;
   final int current;
 
   @override
   Widget build(BuildContext context) {
+    final demoCook = demo;
     return ListenableBuilder(
-      listenable: link.state,
+      listenable: demoCook == null
+          ? link.state
+          : Listenable.merge([link.state, demoCook]),
       builder: (context, _) {
-        final live = link.state.value;
+        final live = demoCook != null && demoCook.running
+            ? demoCook.state
+            : link.state.value;
         final selected = probeIndex < live.meatProbeProfile.length
             ? live.meatProbeProfile[probeIndex]
             : current;
@@ -952,6 +989,13 @@ class _ProbeTypePage extends StatelessWidget {
               return;
             }
           }
+          if (demoCook != null && demoCook.running) {
+            demoCook.applyDemoLinkFields({
+              'meat_probe': probeIndex + 1,
+              'meat_probe_profile': id,
+            });
+            return;
+          }
           unawaited(() async {
             try {
               await link.setMeatProbe(index: probeIndex, profileId: id);
@@ -964,13 +1008,23 @@ class _ProbeTypePage extends StatelessWidget {
                   live.meatCalNames[slot].trim().isNotEmpty
               ? live.meatCalNames[slot]
               : 'Custom ${slot + 1}';
-          await renameMeatCalSlot(context, link, slot, current);
+          await renameMeatCalSlot(
+            context,
+            link,
+            slot,
+            current,
+            demo: demoCook != null && demoCook.running ? demoCook : null,
+          );
         }
 
         void modifySlot() {
           Navigator.of(context).push<void>(
             MaterialPageRoute<void>(
-              builder: (_) => ProbeCalWizard(link: link, probeIndex: probeIndex),
+              builder: (_) => ProbeCalWizard(
+                link: link,
+                probeIndex: probeIndex,
+                demo: demoCook != null && demoCook.running ? demoCook : null,
+              ),
             ),
           );
         }
@@ -1039,8 +1093,9 @@ Future<void> renameMeatCalSlot(
   BuildContext context,
   EsphomeLink link,
   int slot,
-  String current,
-) async {
+  String current, {
+  DemoCook? demo,
+}) async {
   final name = TextEditingController(text: current);
   final saved = await showDialog<bool>(
     context: context,
@@ -1072,6 +1127,10 @@ Future<void> renameMeatCalSlot(
     ScaffoldMessenger.of(context).showSnackBar(
       const SnackBar(content: Text('That name is too long. Use 15 characters or fewer.')),
     );
+    return;
+  }
+  if (demo != null && demo.running) {
+    demo.applyDemoLinkFields({'meat_cal_name': label, 'slot': slot});
     return;
   }
   await link.setMeatCalName(slot: slot, name: label);
@@ -1382,9 +1441,7 @@ String settingsHubRowSummary(
   bool phoneThemeDark = true,
 }) {
   if (route == SettingsPelletCalScreen.route) {
-    return s.pelletTofEnabled
-        ? 'On · warn ${s.pelletWarnPct.round()}%'
-        : 'Off · warn ${s.pelletWarnPct.round()}%';
+    return pelletLevelStatus(s);
   }
   if (route == SettingsFirmwareScreen.route) {
     final fw = s.firmwareVersion.isEmpty ? '--' : s.firmwareVersion;
@@ -1394,7 +1451,10 @@ String settingsHubRowSummary(
     return AppVersion.label;
   }
   if (route == SettingsNotificationsScreen.route) {
-    return NotificationChoices.instance.summary;
+    return NotificationChoices.instance.summary(
+      fireOutAvailable: s.firepotTc,
+      pelletAvailable: pelletLevelHardwareAvailableFor(s),
+    );
   }
   if (route == SettingsControllersScreen.route) {
     final n = ControllerRegistry.instance.profiles.length;

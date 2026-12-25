@@ -63,6 +63,20 @@ class UpdateCheck {
 const commsFwSuffix = '-c5';
 const coreFwSuffix = '-s3';
 
+final _firmwareCatalogDeviceId = RegExp(r'^cst1pot-[0-9a-f]{6}$');
+
+/// Portal catalog id for an assigned Development controller.
+///
+/// `latest.json` switches channel only for `cst1pot-` plus six hex digits.
+/// A `.local` suffix is stripped. Any other id is left off so the public
+/// Stable catalog stays the default.
+String? firmwareCatalogDeviceId(String? raw) {
+  var s = (raw ?? '').trim().toLowerCase();
+  if (s.endsWith('.local')) s = s.substring(0, s.length - 6);
+  if (_firmwareCatalogDeviceId.hasMatch(s)) return s;
+  return null;
+}
+
 /// Show a catalog or installed firmware version with its chip suffix.
 String firmwareVersionLabel(String raw, {required String suffix}) {
   final v = raw.trim();

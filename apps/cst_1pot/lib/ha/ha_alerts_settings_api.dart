@@ -59,6 +59,7 @@ class HaNotifySettings {
     required this.recipe,
     required this.fireOut,
     required this.temperature,
+    required this.pellet,
     required this.notifyTarget,
   });
 
@@ -66,6 +67,7 @@ class HaNotifySettings {
   final bool recipe;
   final bool fireOut;
   final bool temperature;
+  final bool pellet;
   final String notifyTarget;
 
   static const empty = HaNotifySettings(
@@ -73,6 +75,7 @@ class HaNotifySettings {
     recipe: true,
     fireOut: true,
     temperature: true,
+    pellet: true,
     notifyTarget: '',
   );
 
@@ -82,6 +85,7 @@ class HaNotifySettings {
       recipe: body['recipe'] != false,
       fireOut: body['fire_out'] != false,
       temperature: body['temperature'] != false,
+      pellet: body['pellet'] != false,
       notifyTarget: body['notify_target']?.toString() ?? '',
     );
   }
@@ -91,6 +95,7 @@ class HaNotifySettings {
         'recipe': recipe,
         'fire_out': fireOut,
         'temperature': temperature,
+        'pellet': pellet,
         'notify_target': notifyTarget,
       };
 }

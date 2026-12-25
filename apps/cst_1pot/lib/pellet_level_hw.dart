@@ -1,9 +1,8 @@
-/// Whether this controller hardware has a pellet-level (hopper ToF) sensor.
+/// Whether this controller has a pellet-level (hopper ToF) sensor answering.
 ///
-/// Prefer an explicit capability flag from the grill when one is present.
-/// Otherwise hide the feature on hw_revision 0.0.1beta_1 and older, and show
-/// it on newer revisions (the next hardware turn). Keep the rule in this
-/// library so a new board does not need a panel or settings change.
+/// Prefer an explicit capability flag from the controller when one is present.
+/// Otherwise a live hopper range means the sensor is on the bus. A hardware
+/// revision alone does not show the pellet controls.
 library;
 
 import 'models/device_state.dart';
@@ -99,16 +98,29 @@ bool hwRevisionNewerThan(
   return _cmp(have, limit) > 0;
 }
 
+/// A hopper range the controller accepts. Negative means no reading.
+bool pelletLiveRangeMm(double? mm) =>
+    mm != null && mm.isFinite && mm >= 0 && mm < 8190;
+
+/// Utilities status. On and Off only while the hopper is answering.
+String pelletLevelStatus(DeviceState s) {
+  if (!pelletLiveRangeMm(s.pelletDistanceMm)) return 'Not available';
+  return s.pelletTofEnabled ? 'On' : 'Off';
+}
+
 /// Whether pellet-level UI should be shown for this grill.
 ///
-/// [sensorPresent] is the hardware flag when the controller reported one.
-/// [hwRevision] is used only when that flag is absent.
+/// An explicit flag wins. `false` hides the home bar and label even if a
+/// leftover range is still in memory. Otherwise a live hopper range is the
+/// sensor. A missing flag and no range hides the section. The hardware
+/// revision itself is not a sensor.
 bool pelletLevelHardwareAvailable({
   String? hwRevision,
   bool? sensorPresent,
+  double? distanceMm,
 }) {
   if (sensorPresent != null) return sensorPresent;
-  return hwRevisionNewerThan(hwRevision);
+  return pelletLiveRangeMm(distanceMm);
 }
 
 /// Convenience for [DeviceState] after live settings have been merged.
@@ -116,4 +128,5 @@ bool pelletLevelHardwareAvailableFor(DeviceState s) =>
     pelletLevelHardwareAvailable(
       hwRevision: s.hwRevision,
       sensorPresent: s.pelletSensorInstalled,
+      distanceMm: s.pelletDistanceMm,
     );

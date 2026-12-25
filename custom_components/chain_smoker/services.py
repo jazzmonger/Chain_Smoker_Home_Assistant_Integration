@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import inspect
 import logging
 from typing import Any
 
@@ -108,11 +109,17 @@ def async_setup_services(hass: HomeAssistant) -> None:
         async_handle_adjust_setpoint,
         schema=ADJUST_SETPOINT_SCHEMA,
     )
+    admin_kwargs: dict[str, Any] = {
+        "schema": INSTALL_DASHBOARD_SCHEMA,
+    }
+    # HA 2026.11 forwards supports_response. The 2025.1 helper this repo's
+    # tests use does not, and rejects the keyword.
+    if "supports_response" in inspect.signature(async_register_admin_service).parameters:
+        admin_kwargs["supports_response"] = SupportsResponse.OPTIONAL
     async_register_admin_service(
         hass,
         DOMAIN,
         SERVICE_INSTALL_DASHBOARD,
         async_handle_install_dashboard,
-        schema=INSTALL_DASHBOARD_SCHEMA,
-        supports_response=SupportsResponse.OPTIONAL,
+        **admin_kwargs,
     )

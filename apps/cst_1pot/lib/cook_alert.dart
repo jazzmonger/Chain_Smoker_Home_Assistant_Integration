@@ -49,4 +49,11 @@ class CookAlert {
     if (status == null) return false;
     return status.trim().toLowerCase() != 'running';
   }
+
+  /// Start can raise the first notify before the phone has `running`.
+  /// Hold that alert. Do not ack it, or the later live frame cannot show it.
+  static bool recipeNotifyHold({required String kind, String? status}) {
+    if (kind != 'recipe' || status == null) return false;
+    return status.trim().toLowerCase() == 'waiting';
+  }
 }

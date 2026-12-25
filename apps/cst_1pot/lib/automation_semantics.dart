@@ -16,8 +16,10 @@ abstract final class AutomationSemantics {
   static const onboardingScan = 'cst_onboarding_scan';
   static const onboardingBlePick = 'cst_onboarding_ble_pick';
   static const onboardingNameContinue = 'cst_onboarding_name_continue';
+  static const onboardingCellPhoneContinue = 'cst_onboarding_cell_phone_continue';
   static const onboardingPortalSubmit = 'cst_onboarding_portal_submit';
   static const onboardingPortalSignIn = 'cst_onboarding_portal_signin';
+  static const onboardingPortalReset = 'cst_onboarding_portal_reset';
   static const onboardingSuccessContinue = 'cst_onboarding_success_continue';
   static const onboardingWifiSend = 'cst_onboarding_wifi_send';
 }

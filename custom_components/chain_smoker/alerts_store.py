@@ -15,6 +15,7 @@ DEFAULT_ENTRY: dict[str, Any] = {
     "recipe": True,
     "fire_out": True,
     "temperature": True,
+    "pellet": True,
     "notify_target": "",
 }
 

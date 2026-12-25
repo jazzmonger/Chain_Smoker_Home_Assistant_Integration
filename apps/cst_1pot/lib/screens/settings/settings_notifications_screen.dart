@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import '../../esphome_link.dart';
 import '../../ha/ha_alerts_settings_api.dart';
 import '../../notification_choices.dart';
+import '../../pellet_level_hw.dart';
 import '../../phone_alerts.dart';
 import '../../widgets/cst_settings_list.dart';
 
@@ -21,19 +22,39 @@ class SettingsNotificationsScreen extends StatelessWidget {
     if (link != null && link!.capabilities.embedded) {
       return _HaNotificationsPage(link: link!);
     }
-    return const _PhoneNotificationsPage();
+    return _PhoneNotificationsPage(link: link);
   }
 }
 
+/// Hide Fire went out when the controller reports the firepot sensor off.
+bool fireOutNotifyAvailable(EsphomeLink? link) {
+  if (link == null) return true;
+  return link.state.value.firepotTc;
+}
+
+/// Hide Low pellet when the controller reports the hopper sensor missing.
+bool pelletNotifyAvailable(EsphomeLink? link) {
+  if (link == null) return true;
+  return pelletLevelHardwareAvailableFor(link.state.value);
+}
+
 class _PhoneNotificationsPage extends StatelessWidget {
-  const _PhoneNotificationsPage();
+  const _PhoneNotificationsPage({this.link});
+
+  final EsphomeLink? link;
 
   @override
   Widget build(BuildContext context) {
+    final listenables = <Listenable>[
+      NotificationChoices.instance,
+      if (link != null) link!.state,
+    ];
     return ListenableBuilder(
-      listenable: NotificationChoices.instance,
+      listenable: Listenable.merge(listenables),
       builder: (context, _) {
         final choices = NotificationChoices.instance;
+        final showFireOut = fireOutNotifyAvailable(link);
+        final showPellet = pelletNotifyAvailable(link);
         return GxSettingsScaffold(
           path: const ['Settings', 'Notifications'],
           body: ListView(
@@ -58,14 +79,15 @@ class _PhoneNotificationsPage extends StatelessWidget {
                   enabled: choices.allowed,
                   onSwitchChanged: (on) => unawaited(_setRecipe(on)),
                 ),
-                CstSettingsRow(
+                if (showFireOut)
+                  CstSettingsRow(
                                     showTopDivider: true,
-                  title: 'Fire went out',
-                  subtitle: 'Relight started, and relight failed.',
-                  switchValue: choices.fireOut,
-                  enabled: choices.allowed,
-                  onSwitchChanged: (on) => unawaited(choices.setFireOut(on)),
-                ),
+                    title: 'Fire went out',
+                    subtitle: 'Relight started, and relight failed.',
+                    switchValue: choices.fireOut,
+                    enabled: choices.allowed,
+                    onSwitchChanged: (on) => unawaited(choices.setFireOut(on)),
+                  ),
                 CstSettingsRow(
                                     showTopDivider: true,
                   title: 'Temperature alerts',
@@ -74,6 +96,15 @@ class _PhoneNotificationsPage extends StatelessWidget {
                   enabled: choices.allowed,
                   onSwitchChanged: (on) => unawaited(choices.setTemperature(on)),
                 ),
+                if (showPellet)
+                  CstSettingsRow(
+                                    showTopDivider: true,
+                    title: 'Low pellet',
+                    subtitle: 'When the hopper drops below Warn below.',
+                    switchValue: choices.pellet,
+                    enabled: choices.allowed,
+                    onSwitchChanged: (on) => unawaited(choices.setPellet(on)),
+                  ),
               ],
             ),
             ],
@@ -155,6 +186,7 @@ class _HaNotificationsPageState extends State<_HaNotificationsPage> {
       recipe: raw.recipe,
       fireOut: raw.fireOut,
       temperature: raw.temperature,
+      pellet: raw.pellet,
       notifyTarget: raw.notifyTarget,
     );
   }
@@ -183,6 +215,7 @@ class _HaNotificationsPageState extends State<_HaNotificationsPage> {
     bool? recipe,
     bool? fireOut,
     bool? temperature,
+    bool? pellet,
     String? notifyTarget,
   }) async {
     final next = HaNotifySettings(
@@ -190,6 +223,7 @@ class _HaNotificationsPageState extends State<_HaNotificationsPage> {
       recipe: recipe ?? _settings.recipe,
       fireOut: fireOut ?? _settings.fireOut,
       temperature: temperature ?? _settings.temperature,
+      pellet: pellet ?? _settings.pellet,
       notifyTarget: notifyTarget ?? _settings.notifyTarget,
     );
     await _save(next);
@@ -197,66 +231,83 @@ class _HaNotificationsPageState extends State<_HaNotificationsPage> {
 
   @override
   Widget build(BuildContext context) {
-    return GxSettingsScaffold(
-      path: const ['Settings', 'Notifications'],
-      body: _loading
-          ? const Center(child: CircularProgressIndicator())
-          : _error != null
-              ? Center(child: Text(_error!))
-              : ListView(
-                  padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
-                  children: [
-                    CstSettingsSection(
-                    footer:
-                        'Home Assistant delivers alerts to the notify target below. '
-                        'Recipe steps still run when a category is off.',
-                    children: [
-                      CstSettingsRow(
-                                                title: 'Allow notifications',
-                        subtitle: 'Cook alerts through Home Assistant.',
-                        switchValue: _settings.enabled,
-                        enabled: !_saving,
-                        onSwitchChanged: (on) => unawaited(_patch(enabled: on)),
+    return ListenableBuilder(
+      listenable: widget.link.state,
+      builder: (context, _) {
+        final showFireOut = fireOutNotifyAvailable(widget.link);
+        final showPellet = pelletNotifyAvailable(widget.link);
+        return GxSettingsScaffold(
+          path: const ['Settings', 'Notifications'],
+          body: _loading
+              ? const Center(child: CircularProgressIndicator())
+              : _error != null
+                  ? Center(child: Text(_error!))
+                  : ListView(
+                      padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
+                      children: [
+                        CstSettingsSection(
+                        footer:
+                            'Home Assistant delivers alerts to the notify target below. '
+                            'Recipe steps still run when a category is off.',
+                        children: [
+                          CstSettingsRow(
+                                                    title: 'Allow notifications',
+                            subtitle: 'Cook alerts through Home Assistant.',
+                            switchValue: _settings.enabled,
+                            enabled: !_saving,
+                            onSwitchChanged: (on) => unawaited(_patch(enabled: on)),
+                          ),
+                          CstSettingsRow(
+                                                    showTopDivider: true,
+                            title: 'Notify target',
+                            subtitle: _settings.notifyTarget.isEmpty
+                                ? 'Pick a notify entity'
+                                : _settings.notifyTarget,
+                            enabled: _settings.enabled && !_saving,
+                            onTap: _settings.enabled && !_saving
+                                ? () => unawaited(_pickTarget())
+                                : null,
+                          ),
+                          CstSettingsRow(
+                                                    showTopDivider: true,
+                            title: 'Recipe messages',
+                            subtitle: 'Notify steps in a running recipe.',
+                            switchValue: _settings.recipe,
+                            enabled: _settings.enabled && !_saving,
+                            onSwitchChanged: (on) => unawaited(_patch(recipe: on)),
+                          ),
+                          if (showFireOut)
+                            CstSettingsRow(
+                                                    showTopDivider: true,
+                              title: 'Fire went out',
+                              subtitle: 'Relight started, and relight failed.',
+                              switchValue: _settings.fireOut,
+                              enabled: _settings.enabled && !_saving,
+                              onSwitchChanged: (on) => unawaited(_patch(fireOut: on)),
+                            ),
+                          CstSettingsRow(
+                                                    showTopDivider: true,
+                            title: 'Temperature alerts',
+                            subtitle: 'When a Temps reading reaches the limit you set.',
+                            switchValue: _settings.temperature,
+                            enabled: _settings.enabled && !_saving,
+                            onSwitchChanged: (on) => unawaited(_patch(temperature: on)),
+                          ),
+                          if (showPellet)
+                            CstSettingsRow(
+                                                    showTopDivider: true,
+                              title: 'Low pellet',
+                              subtitle: 'When the hopper drops below Warn below.',
+                              switchValue: _settings.pellet,
+                              enabled: _settings.enabled && !_saving,
+                              onSwitchChanged: (on) => unawaited(_patch(pellet: on)),
+                            ),
+                        ],
                       ),
-                      CstSettingsRow(
-                                                showTopDivider: true,
-                        title: 'Notify target',
-                        subtitle: _settings.notifyTarget.isEmpty
-                            ? 'Pick a notify entity'
-                            : _settings.notifyTarget,
-                        enabled: _settings.enabled && !_saving,
-                        onTap: _settings.enabled && !_saving
-                            ? () => unawaited(_pickTarget())
-                            : null,
-                      ),
-                      CstSettingsRow(
-                                                showTopDivider: true,
-                        title: 'Recipe messages',
-                        subtitle: 'Notify steps in a running recipe.',
-                        switchValue: _settings.recipe,
-                        enabled: _settings.enabled && !_saving,
-                        onSwitchChanged: (on) => unawaited(_patch(recipe: on)),
-                      ),
-                      CstSettingsRow(
-                                                showTopDivider: true,
-                        title: 'Fire went out',
-                        subtitle: 'Relight started, and relight failed.',
-                        switchValue: _settings.fireOut,
-                        enabled: _settings.enabled && !_saving,
-                        onSwitchChanged: (on) => unawaited(_patch(fireOut: on)),
-                      ),
-                      CstSettingsRow(
-                                                showTopDivider: true,
-                        title: 'Temperature alerts',
-                        subtitle: 'When a Temps reading reaches the limit you set.',
-                        switchValue: _settings.temperature,
-                        enabled: _settings.enabled && !_saving,
-                        onSwitchChanged: (on) => unawaited(_patch(temperature: on)),
-                      ),
-                    ],
-                  ),
-                  ],
-                ),
+                      ],
+                    ),
+        );
+      },
     );
   }
 
