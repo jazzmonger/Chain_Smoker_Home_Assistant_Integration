@@ -16,7 +16,6 @@ import 'settings_controllers_screen.dart';
 import 'settings_detail_screens.dart';
 import 'settings_group_screen.dart';
 import 'settings_notifications_screen.dart';
-import '../../pellet_level_hw.dart';
 
 /// Settings tab — nested navigator with GX path bar (panel hub parity).
 class SettingsTab extends StatelessWidget {
@@ -80,9 +79,6 @@ class SettingsTab extends StatelessWidget {
     final routes = List<String>.from(
       link.capabilities.compactSettingsHub ? _haPanelHubRoutes : _hubRoutes,
     );
-    if (!pelletLevelHardwareAvailableFor(link.state.value)) {
-      routes.remove(SettingsPelletCalScreen.route);
-    }
     return routes;
   }
 
@@ -116,6 +112,7 @@ class SettingsTab extends StatelessWidget {
               page = SettingsWifiScreen(
                 link: link,
                 onOpenConnect: onOpenConnect,
+                demoRunning: demo.running,
               );
             case SettingsControllerIdentityScreen.route:
               page = SettingsControllerIdentityScreen(link: link);

@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import '../cook_theme.dart';
+import '../demo/demo_cook.dart';
 import '../esphome_link.dart';
 import '../models/device_state.dart';
 import '../portal_api.dart';
@@ -20,6 +21,7 @@ class RecipeOverviewScreen extends StatefulWidget {
     super.key,
     required this.recipe,
     required this.link,
+    this.demo,
     this.loadNow = false,
     this.onModify,
     this.onDelete,
@@ -27,6 +29,7 @@ class RecipeOverviewScreen extends StatefulWidget {
 
   final PortalRecipe recipe;
   final EsphomeLink link;
+  final DemoCook? demo;
 
   /// Modify returns the saved recipe, true when the recipe was deleted from
   /// the editor, or null when nothing changed. Delete returns true when the
@@ -90,6 +93,7 @@ class _RecipeOverviewScreenState extends State<RecipeOverviewScreen> {
     RecipeOverviewScreen.openPages++;
     RecipeOverviewScreen._openIds.add(widget.recipe.id);
     widget.link.state.addListener(_onState);
+    widget.demo?.addListener(_onState);
     _clock = Timer.periodic(const Duration(seconds: 1), (_) {
       if (!mounted) return;
       _tickClock();
@@ -110,6 +114,7 @@ class _RecipeOverviewScreenState extends State<RecipeOverviewScreen> {
     final i = RecipeOverviewScreen._openIds.lastIndexOf(widget.recipe.id);
     if (i >= 0) RecipeOverviewScreen._openIds.removeAt(i);
     widget.link.state.removeListener(_onState);
+    widget.demo?.removeListener(_onState);
     _loadTimeout?.cancel();
     _clock?.cancel();
     _listScroll.dispose();
@@ -118,8 +123,13 @@ class _RecipeOverviewScreenState extends State<RecipeOverviewScreen> {
 
   PortalRecipe get _recipe => _saved ?? widget.recipe;
 
+  bool get _demoOn => widget.demo?.running ?? false;
+
+  DeviceState get _live =>
+      _demoOn ? widget.demo!.state : widget.link.state.value;
+
   bool get _onController {
-    final s = widget.link.state.value;
+    final s = _live;
     return s.recipeId == _recipe.id &&
         (s.recipeStatus == 'waiting' ||
             s.recipeStatus == 'running' ||
@@ -133,7 +143,7 @@ class _RecipeOverviewScreenState extends State<RecipeOverviewScreen> {
       _loading = false;
       _awaitingFirst = false;
     }
-    final s = widget.link.state.value;
+    final s = _live;
     if (_loading &&
         s.recipeLoadErr.isNotEmpty &&
         s.recipeLoadErrId == _recipe.id) {
@@ -159,7 +169,7 @@ class _RecipeOverviewScreenState extends State<RecipeOverviewScreen> {
   /// Set the deadline only when the step or hold state changes. Between those
   /// events the countdown runs on this phone's clock.
   void _maybeReanchorClock() {
-    final s = widget.link.state.value;
+    final s = _live;
     final step = s.recipeStep;
     final running = _onController && s.recipeStatus == 'running';
     if (!running) {
@@ -234,6 +244,17 @@ class _RecipeOverviewScreenState extends State<RecipeOverviewScreen> {
       _error = null;
     });
     try {
+      if (_demoOn) {
+        widget.demo!.loadRecipe(_recipe);
+        _loadTimeout?.cancel();
+        if (mounted) {
+          setState(() {
+            _loading = false;
+            _awaitingFirst = false;
+          });
+        }
+        return;
+      }
       await widget.link.loadRecipe(_recipe.id);
       _loadTimeout?.cancel();
       _loadTimeout = Timer(const Duration(seconds: 45), () {
@@ -261,7 +282,11 @@ class _RecipeOverviewScreenState extends State<RecipeOverviewScreen> {
       _error = null;
     });
     try {
-      await widget.link.startWaitingRecipe();
+      if (_demoOn) {
+        widget.demo!.startRecipe(_recipe);
+      } else {
+        await widget.link.startWaitingRecipe();
+      }
     } catch (e) {
       if (mounted) _error = '$e'.replaceFirst('Exception: ', '');
     }
@@ -275,7 +300,11 @@ class _RecipeOverviewScreenState extends State<RecipeOverviewScreen> {
       _error = null;
     });
     try {
-      await widget.link.cancelWaitingRecipe();
+      if (_demoOn) {
+        widget.demo!.cancelRecipe();
+      } else {
+        await widget.link.cancelWaitingRecipe();
+      }
     } catch (e) {
       if (mounted) _error = '$e'.replaceFirst('Exception: ', '');
     }
@@ -289,7 +318,11 @@ class _RecipeOverviewScreenState extends State<RecipeOverviewScreen> {
       _error = null;
     });
     try {
-      await widget.link.suspendRecipe();
+      if (_demoOn) {
+        widget.demo!.suspendRecipe();
+      } else {
+        await widget.link.suspendRecipe();
+      }
     } catch (e) {
       if (mounted) _error = '$e'.replaceFirst('Exception: ', '');
     }
@@ -303,7 +336,11 @@ class _RecipeOverviewScreenState extends State<RecipeOverviewScreen> {
       _error = null;
     });
     try {
-      await widget.link.ackRecipe();
+      if (_demoOn) {
+        widget.demo!.resumeRecipe();
+      } else {
+        await widget.link.ackRecipe();
+      }
     } catch (e) {
       if (mounted) _error = '$e'.replaceFirst('Exception: ', '');
     }
@@ -317,7 +354,11 @@ class _RecipeOverviewScreenState extends State<RecipeOverviewScreen> {
       _error = null;
     });
     try {
-      await widget.link.resumeRecipe();
+      if (_demoOn) {
+        widget.demo!.resumeRecipe();
+      } else {
+        await widget.link.resumeRecipe();
+      }
     } catch (e) {
       if (mounted) _error = '$e'.replaceFirst('Exception: ', '');
     }
@@ -326,7 +367,7 @@ class _RecipeOverviewScreenState extends State<RecipeOverviewScreen> {
 
   /// Bring the running step into view when the page opens or the step changes.
   void _maybeScrollActive() {
-    final s = widget.link.state.value;
+    final s = _live;
     final running = _onController && s.recipeStatus == 'running';
     if (!running) {
       _scrolledToStep = -2;
@@ -348,7 +389,7 @@ class _RecipeOverviewScreenState extends State<RecipeOverviewScreen> {
   }
 
   Future<void> _askStep(int index) async {
-    final active = widget.link.state.value.recipeStep;
+    final active = _live.recipeStep;
     final later = index > active;
     final choice = await showDialog<String>(
       context: context,
@@ -376,13 +417,17 @@ class _RecipeOverviewScreenState extends State<RecipeOverviewScreen> {
     setState(() => _error = null);
     try {
       if (choice == 'skip') {
-        if (later) {
+        if (_demoOn) {
+          widget.demo!.skipRecipe();
+        } else if (later) {
           await widget.link.markRecipeSkip(index);
         } else {
           await widget.link.skipRecipe();
         }
       } else if (choice == 'continue') {
-        if (later) {
+        if (_demoOn) {
+          widget.demo!.resumeRecipe();
+        } else if (later) {
           await widget.link.clearRecipeSkip(index);
         } else {
           await widget.link.continueRecipe();
@@ -595,7 +640,7 @@ class _RecipeOverviewScreenState extends State<RecipeOverviewScreen> {
   Widget build(BuildContext context) {
     final recipe = _recipe;
     final lines = recipe.lines;
-    final s = widget.link.state.value;
+    final s = _live;
     final here = _onController;
     final waiting = here && s.recipeStatus == 'waiting';
     final running = here && s.recipeStatus == 'running';
@@ -632,7 +677,7 @@ class _RecipeOverviewScreenState extends State<RecipeOverviewScreen> {
         lines.isNotEmpty &&
         (_loading || readyToStart || _stale || _awaitingFirst);
     Widget? action;
-    final commandsOff = widget.link.controlLocked;
+    final commandsOff = !_demoOn && widget.link.controlLocked;
     if (showChoiceRow || commandsOff) {
       action = null;
     } else if (running) {
@@ -809,7 +854,9 @@ class _RecipeOverviewScreenState extends State<RecipeOverviewScreen> {
       probe: probe,
     );
     if (!tappable) return KeyedSubtree(key: key, child: tile);
-    if (widget.link.controlLocked) return KeyedSubtree(key: key, child: tile);
+    if (!_demoOn && widget.link.controlLocked) {
+      return KeyedSubtree(key: key, child: tile);
+    }
     return GestureDetector(key: key, onTap: () => _askStep(index), child: tile);
   }
 

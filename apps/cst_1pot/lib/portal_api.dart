@@ -193,6 +193,7 @@ class PortalApi {
     required String hostname,
     String? displayName,
     String? smokerAlias,
+    String? phone,
     bool forceRebind = false,
   }) async {
     return _withLegacyHostnameRetry(
@@ -209,6 +210,7 @@ class PortalApi {
               'display_name': displayName.trim(),
             if (smokerAlias != null && smokerAlias.trim().isNotEmpty)
               'smoker_alias': smokerAlias.trim(),
+            if (phone != null && phone.trim().isNotEmpty) 'phone': phone.trim(),
           }),
         );
         return _decode(res);
@@ -216,11 +218,25 @@ class PortalApi {
     );
   }
 
+  /// Request a portal password reset email. The reply is the same whether or
+  /// not that address has an account.
+  Future<String> forgotPassword(String email) async {
+    final res = await _post(
+      _u('/api/forgot-password'),
+      body: jsonEncode({'email': email.trim()}),
+    );
+    final body = _decode(res);
+    final msg = body['message']?.toString().trim() ?? '';
+    if (msg.isNotEmpty) return msg;
+    return 'If that account exists, a reset link is on its way. The link works for 1 hour.';
+  }
+
   Future<Map<String, dynamic>> login({
     required String email,
     required String password,
     String? hostname,
     String? smokerAlias,
+    String? phone,
     bool forceRebind = false,
   }) async {
     final host = hostname?.trim() ?? '';
@@ -233,6 +249,7 @@ class PortalApi {
           'force_rebind': forceRebind,
           if (smokerAlias != null && smokerAlias.trim().isNotEmpty)
             'smoker_alias': smokerAlias.trim(),
+          if (phone != null && phone.trim().isNotEmpty) 'phone': phone.trim(),
         }),
       );
       return _decode(res);
@@ -249,6 +266,7 @@ class PortalApi {
             'hostname': h,
             if (smokerAlias != null && smokerAlias.trim().isNotEmpty)
               'smoker_alias': smokerAlias.trim(),
+            if (phone != null && phone.trim().isNotEmpty) 'phone': phone.trim(),
           }),
         );
         return _decode(res);
@@ -326,18 +344,24 @@ class PortalApi {
   }
 
   /// VPS catalog for one board hardware revision. Null when none is published.
+  ///
+  /// [deviceId] is the controller id (`cst1pot-` plus six hex digits). An
+  /// assigned Development controller reads that channel only when this is set.
   Future<Map<String, dynamic>?> fetchFirmwareLatest(
     String hwRevision, {
     bool cacheBust = false,
+    String? deviceId,
   }) async {
     final hw = hwRevision.trim();
     if (hw.isEmpty) return null;
     var uri = _u('/api/firmware/${Uri.encodeComponent(hw)}/latest.json');
+    final query = <String, String>{};
+    final id = (deviceId ?? '').trim().toLowerCase();
+    if (id.isNotEmpty) query['device_id'] = id;
     if (cacheBust) {
-      uri = uri.replace(
-        queryParameters: {'_': '${DateTime.now().millisecondsSinceEpoch}'},
-      );
+      query['_'] = '${DateTime.now().millisecondsSinceEpoch}';
     }
+    if (query.isNotEmpty) uri = uri.replace(queryParameters: query);
     final res = await _get(uri);
     if (res.statusCode == 404 || res.statusCode == 400) return null;
     if (res.statusCode != 200) return null;

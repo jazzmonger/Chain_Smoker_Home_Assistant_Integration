@@ -413,6 +413,14 @@ class EsphomeLink {
 
   Future<void> resetPanelScreen() async {}
 
+  Future<void> setCookDiag(bool on) async {}
+
+  Future<void> setUseBleForLocal(bool on) async {}
+
+  Future<bool> enableBluetoothForWifiChange() async => false;
+
+  void startBackgroundReconnect() {}
+
   Future<void> dispose() async {
     _disposed = true;
     _statusTimer?.cancel();

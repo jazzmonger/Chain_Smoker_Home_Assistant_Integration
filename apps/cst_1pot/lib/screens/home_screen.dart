@@ -274,7 +274,7 @@ class _HomeScreenState extends State<HomeScreen> {
     if (pellets) {
       h += 5;
       final label = _cookTextHeight(
-        'Pellets',
+        'Pellet Sensor',
         const TextStyle(
           fontSize: 11,
           fontWeight: FontWeight.w600,
@@ -1412,16 +1412,16 @@ class _PelletLevelBar extends StatelessWidget {
     return Row(
       crossAxisAlignment: CrossAxisAlignment.center,
       children: [
-        Text('Pellets', style: _labelStyle),
+        Text('Pellet Sensor', style: _labelStyle),
         const SizedBox(width: 8),
         Expanded(
           child: SizedBox(
-            height: 10,
+            height: 14,
             child: DecoratedBox(
               decoration: BoxDecoration(
-                color: CookTheme.arcTrack,
+                color: const Color(0xFF18181B),
                 borderRadius: BorderRadius.circular(5),
-                border: Border.all(color: CookTheme.separator, width: 0.5),
+                border: Border.all(color: const Color(0xFF3F3F46), width: 0.5),
               ),
               child: ClipRRect(
                 borderRadius: BorderRadius.circular(4),
@@ -1432,7 +1432,7 @@ class _PelletLevelBar extends StatelessWidget {
                     heightFactor: 1,
                     child: DecoratedBox(
                       decoration: BoxDecoration(
-                        color: CookTheme.tint,
+                        color: const Color(0xFF22D3EE),
                         borderRadius: BorderRadius.circular(4),
                       ),
                     ),

@@ -276,6 +276,7 @@ class _ShellScreenState extends State<ShellScreen> {
             builder: (_) => RecipeOverviewScreen(
               recipe: recipe,
               link: widget.link,
+              demo: widget.demo,
               // Same pills as the list path. They stay disabled while running.
               // loadNow stays false: do not send recipe_load.
               onModify: (current) => _editFollowedRecipe(current),

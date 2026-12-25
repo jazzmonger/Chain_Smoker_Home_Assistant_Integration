@@ -190,16 +190,33 @@ def normalize_firmware_hw_revision(value: str | None) -> str | None:
     return raw.lower()
 
 
+def firmware_catalog_device_id(value: str | None) -> str:
+    """Return cst1pot- plus six hex digits, or empty when the id is not that form."""
+    raw = (value or "").strip().lower()
+    if raw.endswith(".local"):
+        raw = raw[: -len(".local")]
+    if re.fullmatch(r"cst1pot-[0-9a-f]{6}", raw):
+        return raw
+    return ""
+
+
 def firmware_latest_url(
     hw_revision: str,
     *,
     portal_url: str | None = None,
     cache_bust: bool = False,
+    device_id: str | None = None,
 ) -> str:
     base = (portal_url or DEFAULT_PORTAL_URL).rstrip("/")
     url = f"{base}/api/firmware/{hw_revision}/latest.json"
+    query: list[str] = []
+    did = firmware_catalog_device_id(device_id)
+    if did:
+        query.append(f"device_id={did}")
     if cache_bust:
-        url = f"{url}?_t=1"
+        query.append("_t=1")
+    if query:
+        url = f"{url}?{'&'.join(query)}"
     return url
 
 
@@ -217,18 +234,21 @@ async def async_portal_fetch_firmware_latest(
     hw_revision: str,
     portal_url: str | None = None,
     cache_bust: bool = False,
+    device_id: str | None = None,
 ) -> PortalFirmwareResult:
     """Public firmware catalog for one board revision. No portal login."""
     hw = normalize_firmware_hw_revision(hw_revision)
     if hw is None:
         return PortalFirmwareResult(ok=False, error="Unknown hardware revision")
-    url = firmware_latest_url(hw, portal_url=portal_url, cache_bust=cache_bust)
+    url = firmware_latest_url(
+        hw, portal_url=portal_url, cache_bust=False, device_id=device_id
+    )
     if cache_bust:
         # Unique query so a mid-session publish is not served from a cached body.
         import time
 
-        url = firmware_latest_url(hw, portal_url=portal_url, cache_bust=False)
-        url = f"{url}?_={int(time.time() * 1000)}"
+        sep = "&" if "?" in url else "?"
+        url = f"{url}{sep}_={int(time.time() * 1000)}"
     session = async_get_clientsession(hass)
     try:
         async with session.get(

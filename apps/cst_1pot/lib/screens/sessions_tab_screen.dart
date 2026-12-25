@@ -406,6 +406,7 @@ class _SessionsTabScreenState extends State<SessionsTabScreen> {
         builder: (_) => RecipeOverviewScreen(
           recipe: recipe,
           link: widget.link,
+          demo: widget.demo,
           loadNow: loadNow,
           onModify: canEdit
               ? (current) => _openEditor(current)
@@ -606,6 +607,29 @@ class _SessionsTabScreenState extends State<SessionsTabScreen> {
                   height: 1.3,
                 ),
               ),
+              if (demoOn &&
+                  widget.demo.state.recipeId == recipe.id &&
+                  widget.demo.state.recipeStatus == 'running') ...[
+                const SizedBox(height: 4),
+                Text(
+                  'Running step ${widget.demo.state.recipeStep + 1} of ${widget.demo.state.recipeStepCount}',
+                  style: TextStyle(
+                    color: CookTheme.tint,
+                    fontSize: 13,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+                if (widget.demo.state.recipeStep >= 0 &&
+                    widget.demo.state.recipeStep < recipe.lines.length)
+                  Text(
+                    recipe.lines[widget.demo.state.recipeStep],
+                    style: TextStyle(
+                      color: CookTheme.fg,
+                      fontSize: 13,
+                      height: 1.3,
+                    ),
+                  ),
+              ],
             ],
           ),
         );
@@ -629,7 +653,11 @@ class _SessionsTabScreenState extends State<SessionsTabScreen> {
                       label: 'Start',
                       onPressed: () {
                         widget.demo.startRecipe(recipe);
-                        widget.onRecipeStarted?.call();
+                        _openOverview(
+                          recipe,
+                          loadNow: false,
+                          canEdit: canEdit,
+                        );
                       },
                     ),
                   ),

@@ -376,6 +376,7 @@ def async_setup(hass: HomeAssistant) -> None:
             vol.Optional("recipe"): bool,
             vol.Optional("fire_out"): bool,
             vol.Optional("temperature"): bool,
+            vol.Optional("pellet"): bool,
             vol.Optional("notify_target"): str,
         }
     )
@@ -446,6 +447,7 @@ def async_setup(hass: HomeAssistant) -> None:
             vol.Required("type"): "chain_smoker/firmware_latest",
             vol.Required("hw_revision"): str,
             vol.Optional("cache_bust", default=False): bool,
+            vol.Optional("entry_id"): str,
         }
     )
     @websocket_api.async_response
@@ -455,8 +457,14 @@ def async_setup(hass: HomeAssistant) -> None:
         """Read-only portal catalog for the firmware page. Never flashes."""
         hw = str(msg.get("hw_revision") or "")
         bust = bool(msg.get("cache_bust"))
+        device_id = ""
+        entry_id = str(msg.get("entry_id") or "").strip()
+        if entry_id:
+            entry = hass.config_entries.async_get_entry(entry_id)
+            if entry is not None and entry.domain == DOMAIN:
+                device_id = str(entry.unique_id or "")
         result = await async_portal_fetch_firmware_latest(
-            hass, hw_revision=hw, cache_bust=bust
+            hass, hw_revision=hw, cache_bust=bust, device_id=device_id
         )
         if not result.ok or result.catalog is None:
             connection.send_error(

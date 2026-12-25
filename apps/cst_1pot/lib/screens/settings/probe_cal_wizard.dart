@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import '../../cook_theme.dart';
+import '../../demo/demo_cook.dart';
 import '../../esphome_link.dart';
 import '../../models/device_state.dart';
 import '../../more_ui.dart';
@@ -17,9 +18,11 @@ class ProbeCalWizard extends StatefulWidget {
     super.key,
     required this.link,
     required this.probeIndex,
+    this.demo,
   });
 
   final EsphomeLink link;
+  final DemoCook? demo;
 
   /// 0..3, Probe 1..4.
   final int probeIndex;
@@ -41,7 +44,13 @@ class _ProbeCalWizardState extends State<ProbeCalWizard> {
     unawaited(_reset());
   }
 
+  bool get _demoOn => widget.demo != null && widget.demo!.running;
+
+  DeviceState get _shown =>
+      _demoOn ? widget.demo!.state : widget.link.state.value;
+
   Future<void> _reset() async {
+    if (_demoOn) return;
     try {
       await widget.link.setMeatCalStep(
         probeIndex: widget.probeIndex,
@@ -63,7 +72,7 @@ class _ProbeCalWizardState extends State<ProbeCalWizard> {
 
   void _nudge(int dir) {
     if (_busy || _step > 2 || dir == 0) return;
-    final uf = widget.link.state.value.unitsFahrenheit;
+    final uf = _shown.unitsFahrenheit;
     final stepF = uf ? 1.0 : 1.8;
     var v = _known[_step] + stepF * dir;
     if (v < -40) v = -40;
@@ -76,7 +85,7 @@ class _ProbeCalWizardState extends State<ProbeCalWizard> {
 
   Future<void> _next() async {
     if (_busy || _step > 2) return;
-    if (_reading(widget.link.state.value) == '--') {
+    if (_reading(_shown) == '--') {
       setState(() => _note = 'Wait for a probe reading');
       return;
     }
@@ -84,6 +93,13 @@ class _ProbeCalWizardState extends State<ProbeCalWizard> {
       _busy = true;
       _note = null;
     });
+    if (_demoOn) {
+      setState(() {
+        _busy = false;
+        _step += 1;
+      });
+      return;
+    }
     try {
       await widget.link.setMeatCalStep(
         probeIndex: widget.probeIndex,
@@ -115,6 +131,16 @@ class _ProbeCalWizardState extends State<ProbeCalWizard> {
       _busy = true;
       _note = null;
     });
+    if (_demoOn) {
+      widget.demo!.applyDemoLinkFields({
+        'meat_cal': 'save',
+        'slot': slot,
+        'meat_probe': widget.probeIndex + 1,
+      });
+      if (!mounted) return;
+      Navigator.of(context).pop();
+      return;
+    }
     try {
       await widget.link.setMeatCalStep(
         probeIndex: widget.probeIndex,
@@ -146,10 +172,13 @@ class _ProbeCalWizardState extends State<ProbeCalWizard> {
   @override
   Widget build(BuildContext context) {
     final probe = widget.probeIndex + 1;
+    final demoCook = widget.demo;
     return ListenableBuilder(
-      listenable: widget.link.state,
+      listenable: demoCook == null
+          ? widget.link.state
+          : Listenable.merge([widget.link.state, demoCook]),
       builder: (context, _) {
-        final live = widget.link.state.value;
+        final live = _shown;
         final uf = live.unitsFahrenheit;
         final title = switch (_step) {
           0 => 'Ice bath',

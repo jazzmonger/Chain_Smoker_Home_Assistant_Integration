@@ -13,6 +13,7 @@ import '../lan_host.dart';
 import '../more_ui.dart';
 import '../portal_api.dart';
 import '../portal_smoker_alias.dart';
+import '../push_notify.dart';
 import '../models/device_state.dart';
 import '../portal_smoker_push.dart';
 import '../widgets/cst_settings_list.dart';
@@ -256,6 +257,7 @@ class _PortalAccountScreenState extends State<PortalAccountScreen> {
     );
     await AppSetupStore.savePortalAccount(email: email, portalUrl: portalUrl);
     await PortalApi.persistSessionFromResponse(creds);
+    unawaited(PushNotify.instance.register());
     final deviceId = creds['device_id']?.toString().trim() ??
         creds['mqtt_device_id']?.toString().trim() ??
         '';
@@ -445,12 +447,14 @@ class _PortalAccountScreenState extends State<PortalAccountScreen> {
     final email = _email.text.trim();
     final pass = _password.text;
     final smokerAlias = await _smokerAliasForPortalHost(_hostname);
+    final phone = await AppSetupStore.loadNotifyCellPhone();
     final creds = createAccount
         ? await _api.register(
             email: email,
             password: pass,
             hostname: _hostname,
             smokerAlias: smokerAlias,
+            phone: phone,
             forceRebind: forceRebind,
           )
         : await _api.login(
@@ -458,6 +462,7 @@ class _PortalAccountScreenState extends State<PortalAccountScreen> {
             password: pass,
             hostname: _hostname,
             smokerAlias: smokerAlias,
+            phone: phone,
             forceRebind: forceRebind,
           );
     if (creds['needs_verification'] == true) {
@@ -583,6 +588,40 @@ class _PortalAccountScreenState extends State<PortalAccountScreen> {
     await _run(() => _linkPortalWithRebindPrompt(createAccount: false));
   }
 
+  bool _emailLooksValid(String email) {
+    final at = email.indexOf('@');
+    if (at <= 0 || email.contains(' ')) return false;
+    final domain = email.substring(at + 1);
+    return domain.contains('.') && !domain.startsWith('.') && !domain.endsWith('.');
+  }
+
+  Future<void> _resetPassword() async {
+    final email = _email.text.trim();
+    if (!_emailLooksValid(email)) {
+      setState(() => _status = 'Enter a valid email address.');
+      return;
+    }
+    setState(() {
+      _busy = true;
+      _status = 'Sending reset email...';
+    });
+    try {
+      await _api.forgotPassword(email);
+      if (!mounted) return;
+      setState(() {
+        _status =
+            'Check your email for the reset link. After you set a new password, sign in here.';
+      });
+    } catch (e) {
+      if (!mounted) return;
+      final msg = _friendlyPortalError(e);
+      setState(() => _status = msg);
+      _toast(msg);
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
   Future<void> _confirmOverrideLink() async {
     if (!await _validatePortalForm()) return;
     if (!mounted) return;
@@ -706,6 +745,11 @@ class _PortalAccountScreenState extends State<PortalAccountScreen> {
                       child: CircularProgressIndicator(strokeWidth: 2),
                     )
                   : const Text('Sign in'),
+            ),
+            const SizedBox(height: 8),
+            OutlinedButton(
+              onPressed: _busy ? null : _resetPassword,
+              child: const Text('Reset password'),
             ),
             const SizedBox(height: 8),
             OutlinedButton(

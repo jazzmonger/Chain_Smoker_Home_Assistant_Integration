@@ -29,8 +29,36 @@ int _iosWifiGen = 0;
 
 /// Android will not show the Bluetooth enable dialog while the shade is open.
 bool _androidBlePromptPending = false;
+/// One enable dialog while Bluetooth stays off. Deny must stay denied.
+bool _androidBleEnableAsked = false;
 _AndroidWifiBleResume? _androidResume;
 Timer? _androidWifiPoll;
+
+/// True when Android may show the system Bluetooth enable dialog.
+bool androidBleEnableShouldPrompt({
+  required bool adapterOn,
+  required bool alreadyAsked,
+}) {
+  if (adapterOn) return false;
+  return !alreadyAsked;
+}
+
+void _noteAndroidBleAdapter(bool on) {
+  if (on) _androidBleEnableAsked = false;
+}
+
+bool _claimAndroidBleEnablePrompt() {
+  if (_androidBleEnableAsked) return false;
+  _androidBleEnableAsked = true;
+  return true;
+}
+
+/// Turning Bluetooth when Wi-Fi is down on may ask once more.
+void allowPhoneBluetoothEnablePrompt() {
+  _androidBleEnableAsked = false;
+  _androidBlePromptPending = false;
+  unawaited(PhoneWifiInfo.resetAndroidBluetoothPrompt());
+}
 
 class _AndroidWifiBleResume with WidgetsBindingObserver {
   @override
@@ -83,13 +111,15 @@ Future<void> _onIosWifiForCook(PhoneWifiEvent event) async {
         WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed;
     if (!resumed) {
       // The notification shade is open. The enable dialog cannot appear yet.
-      _androidBlePromptPending = true;
-      _ensureAndroidResumeWatch();
+      if (!_androidBleEnableAsked) {
+        _androidBlePromptPending = true;
+        _ensureAndroidResumeWatch();
+      }
     } else {
       radioReady = await waitForPhoneBluetoothRadio();
       if (!radioReady) radioReady = await bleAdapterIsOn();
-      _androidBlePromptPending = Platform.isAndroid && !radioReady;
-      if (_androidBlePromptPending) _ensureAndroidResumeWatch();
+      _noteAndroidBleAdapter(radioReady);
+      _androidBlePromptPending = false;
     }
   }
   if (gen != _iosWifiGen) return;
@@ -107,13 +137,15 @@ Future<void> _finishAndroidBlePrompt() async {
   }
   var ready = await waitForPhoneBluetoothRadio();
   if (!ready) ready = await bleAdapterIsOn();
-  if (ready) _androidBlePromptPending = false;
+  _noteAndroidBleAdapter(ready);
+  _androidBlePromptPending = false;
   await _iosWifiHandoff?.call(false, ready);
 }
 
 /// Turn the phone Bluetooth radio on. Android enables it. iOS shows the
 /// system alert that turns it on. Call when Bluetooth when Wi-Fi is down is switched on.
-Future<void> bringUpPhoneBluetoothRadio() async {
+/// Returns true when this call showed the system enable prompt.
+Future<bool> bringUpPhoneBluetoothRadio() async {
   if (Platform.isAndroid) {
     final connect = await Permission.bluetoothConnect.status;
     if (!connect.isGranted) {
@@ -123,14 +155,25 @@ Future<void> bringUpPhoneBluetoothRadio() async {
     if (!scan.isGranted) {
       await Permission.bluetoothScan.request();
     }
+    final on = await bleAdapterIsOn();
+    _noteAndroidBleAdapter(on);
+    if (!androidBleEnableShouldPrompt(
+      adapterOn: on,
+      alreadyAsked: _androidBleEnableAsked,
+    )) {
+      return false;
+    }
+    if (!_claimAndroidBleEnablePrompt()) return false;
     await PhoneWifiInfo.promptAndroidBluetooth();
-    return;
+    return true;
   }
   if (Platform.isIOS) {
     try {
       await _bleRadioChannel.invokeMethod<void>('promptPowerOn');
     } catch (_) {}
+    return true;
   }
+  return false;
 }
 
 /// Radio on, then wait until the adapter reports on. The iOS alert is the
@@ -138,8 +181,9 @@ Future<void> bringUpPhoneBluetoothRadio() async {
 Future<bool> waitForPhoneBluetoothRadio({
   Duration timeout = const Duration(seconds: 20),
 }) async {
-  await bringUpPhoneBluetoothRadio();
+  final prompted = await bringUpPhoneBluetoothRadio();
   if (await FlutterBluePlus.isSupported == false) return false;
+  if (!prompted && !await bleAdapterIsOn()) return false;
   try {
     final state = await FlutterBluePlus.adapterState
         .where(
@@ -176,6 +220,15 @@ Future<void> _ensureBlePermissions() async {
     try {
       await Permission.nearbyWifiDevices.request();
     } catch (_) {}
+    final on = await bleAdapterIsOn();
+    _noteAndroidBleAdapter(on);
+    if (!androidBleEnableShouldPrompt(
+      adapterOn: on,
+      alreadyAsked: _androidBleEnableAsked,
+    )) {
+      return;
+    }
+    if (!_claimAndroidBleEnablePrompt()) return;
     try {
       await FlutterBluePlus.turnOn();
     } catch (_) {}

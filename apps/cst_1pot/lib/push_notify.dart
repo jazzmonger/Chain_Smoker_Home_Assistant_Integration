@@ -122,6 +122,7 @@ class PushNotify {
         'recipe': choices.recipe,
         'fire_out': choices.fireOut,
         'temperature': choices.temperature,
+        'pellet': choices.pellet,
         'local_only_devices': localOnly,
       });
     } catch (_) {}

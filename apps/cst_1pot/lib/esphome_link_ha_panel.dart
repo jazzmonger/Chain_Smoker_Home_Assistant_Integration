@@ -544,6 +544,7 @@ class EsphomeLink {
         extra: <String, dynamic>{
           'hw_revision': hw,
           if (refreshPortal) 'cache_bust': true,
+          if (_entryId != null && _entryId!.isNotEmpty) 'entry_id': _entryId,
         },
       );
       final result = resp['result'];
@@ -553,8 +554,19 @@ class EsphomeLink {
     } catch (_) {
       catalog = null;
     }
-    final latest = catalog ?? fromGrill;
     final s = state.value;
+    Map<String, dynamic>? latest = catalog ?? fromGrill;
+    if (s.fwCatOk &&
+        (s.fwCatCore.isNotEmpty || s.fwCatComms.isNotEmpty)) {
+      latest = <String, dynamic>{
+        ...?catalog,
+        if (s.fwCatCore.isNotEmpty)
+          'core': <String, dynamic>{'version': s.fwCatCore},
+        if (s.fwCatComms.isNotEmpty)
+          'comms': <String, dynamic>{'version': s.fwCatComms},
+        'hw_version': hw,
+      };
+    }
     updateCheck.value = updateCheckFrom(
       installedApp: AppVersion.name,
       installedBuild: AppVersion.build,
@@ -643,6 +655,8 @@ class EsphomeLink {
       'tz_id': id,
     });
   }
+
+  Future<void> setCookDiag(bool on) async {}
 
   Future<void> setResumePowerLoss(bool on) async {
     final previous = state.value.resumePowerLoss;
@@ -979,6 +993,8 @@ class EsphomeLink {
   void noteEmailVerified(bool verified) {}
 
   Future<void> setUseBleForLocal(bool on) async {}
+
+  Future<bool> enableBluetoothForWifiChange() async => false;
 
   Future<String?> sendCookDataEnableBlockReason() async => 'portal';
 

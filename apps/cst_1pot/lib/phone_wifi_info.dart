@@ -201,6 +201,15 @@ class PhoneWifiInfo {
     } catch (_) {}
   }
 
+  /// Lets the next Bluetooth enable dialog appear after the user turns the
+  /// Bluetooth switch on, or starts a Wi-Fi change that needs Bluetooth.
+  static Future<void> resetAndroidBluetoothPrompt() async {
+    if (!Platform.isAndroid) return;
+    try {
+      await _wifiChannel.invokeMethod<void>('resetBluetoothPrompt');
+    } catch (_) {}
+  }
+
   /// False when Wi-Fi is off (cellular-only does not count).
   ///
   /// Android keeps the last wlan0 address, and iOS can keep en0, after the

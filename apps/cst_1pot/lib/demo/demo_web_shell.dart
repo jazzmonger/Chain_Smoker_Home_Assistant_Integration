@@ -158,6 +158,7 @@ class _DemoWebShellState extends State<DemoWebShell> {
                 builder: (_) => RecipeOverviewScreen(
                   recipe: DemoCook.recipes.recipes.first,
                   link: widget.link,
+                  demo: widget.demo,
                 ),
               ),
             ),

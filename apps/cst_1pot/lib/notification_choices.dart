@@ -16,6 +16,7 @@ class NotificationChoices extends ChangeNotifier {
   var recipe = true;
   var fireOut = true;
   var temperature = true;
+  var pellet = true;
 
   bool allows(String kind) {
     if (!allowed) return false;
@@ -26,17 +27,20 @@ class NotificationChoices extends ChangeNotifier {
         return fireOut;
       case 'temp':
         return temperature;
+      case 'pellet':
+        return pellet;
       default:
         return true;
     }
   }
 
-  String get summary {
+  String summary({bool fireOutAvailable = true, bool pelletAvailable = true}) {
     if (!allowed) return 'Off';
     final parts = <String>[
       if (recipe) 'Recipe',
-      if (fireOut) 'Fire',
+      if (fireOut && fireOutAvailable) 'Fire',
       if (temperature) 'Temp',
+      if (pellet && pelletAvailable) 'Pellet',
     ];
     if (parts.isEmpty) return 'Off';
     return parts.join(', ');
@@ -47,6 +51,7 @@ class NotificationChoices extends ChangeNotifier {
     recipe = await AppSetupStore.loadNotifyRecipe();
     fireOut = await AppSetupStore.loadNotifyFireOut();
     temperature = await AppSetupStore.loadNotifyTemp();
+    pellet = await AppSetupStore.loadNotifyPellet();
     notifyListeners();
   }
 
@@ -74,6 +79,13 @@ class NotificationChoices extends ChangeNotifier {
   Future<void> setTemperature(bool on) async {
     temperature = on;
     await AppSetupStore.saveNotifyTemp(on);
+    notifyListeners();
+    unawaited(PushNotify.instance.syncSwitches());
+  }
+
+  Future<void> setPellet(bool on) async {
+    pellet = on;
+    await AppSetupStore.saveNotifyPellet(on);
     notifyListeners();
     unawaited(PushNotify.instance.syncSwitches());
   }

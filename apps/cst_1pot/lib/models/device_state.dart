@@ -53,6 +53,7 @@ class DeviceState {
     this.fwInstallCore = '',
     this.fwCatComms = '',
     this.fwCatCore = '',
+    this.fwCatChannel = '',
     this.fwCatOk = false,
     this.fwCatSeq = 0,
     this.hwRevision = '',
@@ -72,6 +73,7 @@ class DeviceState {
     this.firepotSensorError = false,
     this.resumePowerLoss = true,
     this.resumeMaxS = 300,
+    this.cookDiag = false,
     this.recipeWaiting = false,
     this.recipeWaitingName = '',
     this.recipeId = '',
@@ -173,6 +175,8 @@ class DeviceState {
   final String fwCatComms;
   /// Latest Core from the grill VPS catalog fetch (cst/live).
   final String fwCatCore;
+  /// Catalog channel from the controller: stable or development. Empty until a check.
+  final String fwCatChannel;
   final bool fwCatOk;
   final int fwCatSeq;
   /// Board hardware revision, for example 0.0.1b.
@@ -202,6 +206,8 @@ class DeviceState {
   final bool resumePowerLoss;
   /// Longest power loss, in seconds, a cook resumes after.
   final int resumeMaxS;
+  /// Beta test. Cook Diagnostics switch on the controller.
+  final bool cookDiag;
   /// A recipe from the Online portal is loaded and waits for Start.
   final bool recipeWaiting;
   final String recipeWaitingName;
@@ -330,6 +336,7 @@ class DeviceState {
     double? firepotF,
     bool applyChamberF = false,
     bool applyFirepotF = false,
+    bool applyPelletReading = false,
     double? pelletPct,
     double? pelletDistanceMm,
     String? statusMsg,
@@ -356,6 +363,7 @@ class DeviceState {
     String? fwInstallCore,
     String? fwCatComms,
     String? fwCatCore,
+    String? fwCatChannel,
     bool? fwCatOk,
     int? fwCatSeq,
     String? hwRevision,
@@ -375,6 +383,7 @@ class DeviceState {
     bool? firepotSensorError,
     bool? resumePowerLoss,
     int? resumeMaxS,
+    bool? cookDiag,
     bool? recipeWaiting,
     String? recipeWaitingName,
     String? recipeId,
@@ -435,8 +444,10 @@ class DeviceState {
       setpointF: setpointF ?? this.setpointF,
       chamberF: applyChamberF ? chamberF : (chamberF ?? this.chamberF),
       firepotF: applyFirepotF ? firepotF : (firepotF ?? this.firepotF),
-      pelletPct: pelletPct ?? this.pelletPct,
-      pelletDistanceMm: pelletDistanceMm ?? this.pelletDistanceMm,
+      pelletPct: applyPelletReading ? pelletPct : (pelletPct ?? this.pelletPct),
+      pelletDistanceMm: applyPelletReading
+          ? pelletDistanceMm
+          : (pelletDistanceMm ?? this.pelletDistanceMm),
       statusMsg: statusMsg ?? this.statusMsg,
       connected: connected ?? this.connected,
       linkLabel: linkLabel ?? this.linkLabel,
@@ -461,6 +472,7 @@ class DeviceState {
       fwInstallCore: fwInstallCore ?? this.fwInstallCore,
       fwCatComms: fwCatComms ?? this.fwCatComms,
       fwCatCore: fwCatCore ?? this.fwCatCore,
+      fwCatChannel: fwCatChannel ?? this.fwCatChannel,
       fwCatOk: fwCatOk ?? this.fwCatOk,
       fwCatSeq: fwCatSeq ?? this.fwCatSeq,
       hwRevision: hwRevision ?? this.hwRevision,
@@ -480,6 +492,7 @@ class DeviceState {
       firepotSensorError: firepotSensorError ?? this.firepotSensorError,
       resumePowerLoss: resumePowerLoss ?? this.resumePowerLoss,
       resumeMaxS: resumeMaxS ?? this.resumeMaxS,
+      cookDiag: cookDiag ?? this.cookDiag,
       recipeWaiting: recipeWaiting ?? this.recipeWaiting,
       recipeWaitingName: recipeWaitingName ?? this.recipeWaitingName,
       recipeId: recipeId ?? this.recipeId,

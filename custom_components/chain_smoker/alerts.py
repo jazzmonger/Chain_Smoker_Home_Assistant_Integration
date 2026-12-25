@@ -95,6 +95,8 @@ def _kind_allowed(kind: str, prefs: dict[str, Any]) -> bool:
         return bool(prefs.get("fire_out", True))
     if low == "temp":
         return bool(prefs.get("temperature", True))
+    if low == "pellet":
+        return bool(prefs.get("pellet", True))
     return True
 
 
