@@ -74,8 +74,31 @@ def async_setup(hass: HomeAssistant) -> None:
     ) -> None:
         entries = hass.config_entries.async_entries(DOMAIN)
         connection.send_result(
-            msg["id"], {"grills": [_grill_row(hass, e) for e in entries]}
+            msg["id"],
+            {
+                "grills": [_grill_row(hass, e) for e in entries],
+                "can_remove": bool(connection.user and connection.user.is_admin),
+            },
         )
+
+    @websocket_api.require_admin
+    @websocket_api.websocket_command(
+        {
+            vol.Required("type"): "chain_smoker/remove_grill",
+            vol.Required("entry_id"): str,
+        }
+    )
+    @websocket_api.async_response
+    async def ws_remove_grill(
+        hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict
+    ) -> None:
+        entry_id = msg["entry_id"]
+        entry = hass.config_entries.async_get_entry(entry_id)
+        if entry is None or entry.domain != DOMAIN:
+            connection.send_error(msg["id"], "not_found", "Unknown grill entry")
+            return
+        await hass.config_entries.async_remove(entry_id)
+        connection.send_result(msg["id"], {"removed": entry_id})
 
     @websocket_api.websocket_command(
         {
@@ -335,6 +358,7 @@ def async_setup(hass: HomeAssistant) -> None:
         connection.send_result(msg["id"], {"success": True})
 
     websocket_api.async_register_command(hass, ws_list_grills)
+    websocket_api.async_register_command(hass, ws_remove_grill)
     websocket_api.async_register_command(hass, ws_subscribe_live)
     websocket_api.async_register_command(hass, ws_unsubscribe_live)
     websocket_api.async_register_command(hass, ws_send_cmd)

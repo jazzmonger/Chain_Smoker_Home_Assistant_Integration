@@ -230,7 +230,10 @@ class EsphomeLink {
   Future<List<HaGrillListRow>> listGrills() async {
     await _ws.connect();
     final listResp = await _ws.sendCommand('chain_smoker/list_grills');
-    final raw = (listResp['result']?['grills'] as List?) ?? [];
+    final result = listResp['result'];
+    final raw = (result is Map ? result['grills'] as List? : null) ?? [];
+    // Older backends omit can_remove; only an explicit false hides delete.
+    final listCanRemove = !(result is Map && result['can_remove'] == false);
     return [
       for (final row in raw)
         if (row is Map)
@@ -242,8 +245,17 @@ class EsphomeLink {
                 'Controller',
             connected: row['connected'] == true,
             loaded: row['loaded'] != false,
+            canRemove: listCanRemove && row['can_remove'] != false,
           ),
     ].where((g) => g.entryId.isNotEmpty).toList();
+  }
+
+  Future<void> removeGrill(String entryId) async {
+    await _ws.connect();
+    await _ws.sendCommand(
+      'chain_smoker/remove_grill',
+      extra: <String, dynamic>{'entry_id': entryId},
+    );
   }
 
   Future<void> startHaPanel({required String entryId}) async {

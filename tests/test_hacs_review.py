@@ -21,6 +21,7 @@ MUTATING_WS = {
     "ws_portal_recipe_save",
     "ws_portal_recipe_duplicate",
     "ws_portal_recipe_delete",
+    "ws_remove_grill",
 }
 READ_ONLY_WS = {
     "ws_list_grills",

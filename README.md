@@ -88,7 +88,7 @@ switch.chain_smoker_<hex>_system_on_off
 
 - Chamber and firepot temperature, setpoint, cook mode, P-level, and Go.
 - Fan, auger, and hotrod state, plus lighting, relight, prime, and connection sensors.
-- A **Chain Smoker** sidebar panel (the cook UI) when at least one controller is configured. Commands go through Home Assistant's WebSocket, including over Nabu Casa, without opening port 1883 to the browser.
+- A **Chain Smoker** sidebar panel (the cook UI) when at least one controller is configured. Commands go through Home Assistant's WebSocket, including over Nabu Casa, without opening port 1883 to the browser. An administrator can delete a controller from the **Choose controller** screen.
 - An optional Lovelace dashboard you create yourself from the YAML below. The integration does not create or edit dashboards. Dashboards you already added stay as they are.
 
 Recipes on that dashboard YAML are a snapshot. Start, change, and skip a cook from the sidebar panel or from the entities.

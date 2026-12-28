@@ -1,3 +1,4 @@
+import 'ha/ha_grill_list_row.dart';
 import 'ha/ha_integration_about.dart';
 import 'dart:async';
 
@@ -60,6 +61,16 @@ class EsphomeLink {
 
   Future<PortalRecipeList> fetchHaRecipes() async =>
       const PortalRecipeList.failed('HA recipes unavailable');
+
+  Future<List<HaGrillListRow>> listGrills() async => const [];
+
+  Future<void> startHaPanel({required String entryId}) async {}
+
+  Future<void> removeGrill(String entryId) async {
+    throw UnsupportedError(
+      'removeGrill is only available on the Home Assistant panel',
+    );
+  }
 
   Future<void> deployHaRecipe(String recipeId) async {}
 

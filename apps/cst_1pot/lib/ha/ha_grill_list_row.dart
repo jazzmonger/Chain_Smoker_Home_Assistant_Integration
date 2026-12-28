@@ -6,6 +6,7 @@ class HaGrillListRow {
     required this.connected,
     this.deviceId = '',
     this.loaded = true,
+    this.canRemove = true,
   });
 
   final String entryId;
@@ -13,4 +14,5 @@ class HaGrillListRow {
   final String displayName;
   final bool connected;
   final bool loaded;
+  final bool canRemove;
 }

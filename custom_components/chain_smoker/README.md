@@ -38,7 +38,8 @@ The panel loads in a **same-origin** iframe under your HA URL. Flutter reads `ha
 
 | Type | Purpose |
 |------|---------|
-| `chain_smoker/list_grills` | Configured grills (`entry_id`, `display_name`, `connected`, …) |
+| `chain_smoker/list_grills` | Configured grills (`entry_id`, `display_name`, `connected`, …). `can_remove` is true for an administrator. |
+| `chain_smoker/remove_grill` | Remove one Chain Smoker config entry (`entry_id`). Administrator only. |
 | `chain_smoker/subscribe_live` | Stream `cst/live`-shaped JSON for one `entry_id` (immediate snapshot, then updates) |
 | `chain_smoker/unsubscribe_live` | Stop subscription (use the same `id` as subscribe) |
 | `chain_smoker/send_cmd` | Publish JSON to `cst/cmd` via the integration MQTT client (max **1280** bytes). Administrator only. |
