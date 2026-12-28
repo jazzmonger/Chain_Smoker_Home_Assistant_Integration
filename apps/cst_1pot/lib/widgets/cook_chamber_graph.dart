@@ -8,6 +8,7 @@ import 'package:flutter/material.dart';
 import '../cook_theme.dart';
 import '../temp_history.dart';
 import '../temp_units.dart';
+import 'graph_scrub.dart';
 import 'set_temp_wheel.dart';
 
 /// Home chamber plot: thin yellow line, auto-scaling time (X) and
@@ -144,6 +145,8 @@ class _CookChamberGraphState extends State<CookChamberGraph> {
   double _panSec = 0; // how far the view end sits before "now"
   double _startWindowSec = 0;
   double _plotWidth = 1;
+  double? _scrubFrac;
+  int _pointerCount = 0;
 
   static final double _minSec = CookChamberGraph.minWindow.inSeconds.toDouble();
 
@@ -163,6 +166,7 @@ class _CookChamberGraphState extends State<CookChamberGraph> {
         oldWidget.windowLimit != widget.windowLimit) {
       _applyWindow();
       _panSec = 0;
+      _scrubFrac = null;
     }
   }
 
@@ -181,12 +185,61 @@ class _CookChamberGraphState extends State<CookChamberGraph> {
             ? d.horizontalScale
             : d.scale;
         _windowSec = (_startWindowSec / s).clamp(_minSec, _maxSec);
-      } else {
-        // Finger right = look further back in time.
+        // Two-finger drag still pans the zoomed window.
         _panSec += d.focalPointDelta.dx / _plotWidth * _windowSec;
       }
+      // One-finger inspect is handled by [GraphScrubListener] on the plot,
+      // whose local coordinates match the painted axes.
       _panSec = _panSec.clamp(0, _maxPanSec);
     });
+  }
+
+  String? _scrubSemantics() {
+    final frac = _scrubFrac;
+    if (frac == null) return null;
+    final end = DateTime.now().subtract(Duration(seconds: _panSec.round()));
+    final window = _visibleWindow();
+    final start = end.subtract(window);
+    final inspectTime = GraphScrub.inspectTime(
+      axisOrigin: start,
+      window: window,
+      scrubFrac: frac,
+      newest: null,
+    );
+    final tags = <String>[];
+    final chamber = widget.history.valueAtTime(inspectTime);
+    if (chamber != null) {
+      tags.add(
+        GraphScrub.valueTag(
+          widget.titlePrefix,
+          TempUnits.format(
+            chamber,
+            widget.unitsFahrenheit,
+            includeUnit: true,
+          ),
+        ),
+      );
+    }
+    final setF = widget.setpointF;
+    if (setF != null && setF.isFinite) {
+      tags.add(
+        GraphScrub.valueTag(
+          'Set',
+          TempUnits.format(setF, widget.unitsFahrenheit, includeUnit: true),
+        ),
+      );
+    }
+    for (final series in widget.extraSeries) {
+      final v = series.history.valueAtTime(inspectTime);
+      if (v == null) continue;
+      tags.add(
+        GraphScrub.valueTag(
+          series.label.isEmpty ? 'Probe' : series.label,
+          TempUnits.format(v, widget.unitsFahrenheit, includeUnit: true),
+        ),
+      );
+    }
+    return 'Scrub crosshair ${GraphScrub.formatInspectTime(inspectTime)} ${tags.join(' ')}';
   }
 
   void _fitFullKnownHistory() {
@@ -245,7 +298,10 @@ class _CookChamberGraphState extends State<CookChamberGraph> {
     final history = widget.history;
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
-      onTap: widget.onTap,
+      onTap: () {
+        setState(() => _scrubFrac = null);
+        widget.onTap?.call();
+      },
       onDoubleTap: widget.fitFullHistoryOnDoubleTap
           ? () => setState(_fitFullKnownHistory)
           : null,
@@ -331,21 +387,36 @@ class _CookChamberGraphState extends State<CookChamberGraph> {
                       1,
                       c.maxWidth - _CookGraphPainter.leftAxis,
                     );
-                    return CustomPaint(
-                      painter: _CookGraphPainter(
-                        history: history,
-                        extraSeries: widget.extraSeries,
-                        setpointF: widget.setpointF,
-                        unitsFahrenheit: widget.unitsFahrenheit,
-                        window: _visibleWindow(),
-                        elapsedOrigin: widget.elapsedOrigin,
-                        end: DateTime.now().subtract(
-                          Duration(seconds: _panSec.round()),
+                    return Semantics(
+                      label: _scrubSemantics() ?? 'Control temperature graph',
+                      child: GraphScrubListener(
+                        plotLeft: _CookGraphPainter.leftAxis,
+                        plotRightInset: 0,
+                        onPointerCount: (n) => _pointerCount = n,
+                        onScrubFrac: (frac) {
+                          if (_pointerCount >= 2) return;
+                          setState(() => _scrubFrac = frac);
+                        },
+                        onClear: () => setState(() => _scrubFrac = null),
+                        child: CustomPaint(
+                          painter: _CookGraphPainter(
+                            history: history,
+                            extraSeries: widget.extraSeries,
+                            setpointF: widget.setpointF,
+                            unitsFahrenheit: widget.unitsFahrenheit,
+                            window: _visibleWindow(),
+                            elapsedOrigin: widget.elapsedOrigin,
+                            end: DateTime.now().subtract(
+                              Duration(seconds: _panSec.round()),
+                            ),
+                            scaler: MediaQuery.textScalerOf(context),
+                            sampleCount: history.samples.length,
+                            titlePrefix: widget.titlePrefix,
+                            scrubFrac: _scrubFrac,
+                          ),
+                          child: const SizedBox.expand(),
                         ),
-                        scaler: MediaQuery.textScalerOf(context),
-                        sampleCount: history.samples.length,
                       ),
-                      child: const SizedBox.expand(),
                     );
                   },
                 ),
@@ -369,6 +440,8 @@ class _CookGraphPainter extends CustomPainter {
     required this.end,
     required this.scaler,
     required this.sampleCount,
+    required this.titlePrefix,
+    required this.scrubFrac,
   });
 
   final TempHistory history;
@@ -380,6 +453,8 @@ class _CookGraphPainter extends CustomPainter {
   final DateTime end;
   final TextScaler scaler;
   final int sampleCount;
+  final String titlePrefix;
+  final double? scrubFrac;
 
   static Color get line => CookTheme.chamberYellow;
   static Color get setLine => CookTheme.graphSetLine;
@@ -576,6 +651,71 @@ class _CookGraphPainter extends CustomPainter {
     for (final series in extraSeries) {
       drawHistory(series.history, Paint()..color = series.color);
     }
+
+    DateTime? newest;
+    void consider(TempHistory h) {
+      for (final s in h.samples) {
+        if (s.at.isBefore(start) || s.at.isAfter(end)) continue;
+        if (newest == null || s.at.isAfter(newest!)) newest = s.at;
+      }
+    }
+
+    consider(history);
+    for (final series in extraSeries) {
+      consider(series.history);
+    }
+    final newestFromLeft = newest == null
+        ? null
+        : ((xOf(newest!) - plot.left) / math.max(plot.width, 1)).clamp(0.0, 1.0);
+    final scrubX = GraphScrub.scrubX(
+      plot: plot,
+      scrubFrac: scrubFrac,
+      newestFromLeft: newestFromLeft,
+    );
+    final inspectTime = GraphScrub.inspectTime(
+      axisOrigin: start,
+      window: window,
+      scrubFrac: scrubFrac,
+      newest: newest,
+    );
+    final hits = <GraphScrubHit>[];
+    void addHit(String label, Color color, double? v) {
+      if (v == null || !v.isFinite) return;
+      hits.add(
+        GraphScrubHit(
+          color: color,
+          tempF: v,
+          anchorY: yOf(v).clamp(plot.top, plot.bottom),
+          text: GraphScrub.valueTag(
+            label,
+            TempUnits.format(v, unitsFahrenheit, includeUnit: true),
+          ),
+        ),
+      );
+    }
+
+    addHit(titlePrefix, line, history.valueAtTime(inspectTime));
+    if (setpointF != null && setpointF!.isFinite) {
+      addHit('Set', setLine, setpointF);
+    }
+    for (final series in extraSeries) {
+      addHit(
+        series.label.isEmpty ? 'Probe' : series.label,
+        series.color,
+        series.history.valueAtTime(inspectTime),
+      );
+    }
+    paintGraphScrubOverlay(
+      canvas: canvas,
+      plot: plot,
+      scrubX: scrubX,
+      active: scrubFrac != null,
+      inspectTime: inspectTime,
+      hits: hits,
+      scaler: scaler,
+      timeStyle: _labelStyle.copyWith(color: CookTheme.fg, fontSize: 8),
+      labelFill: CookTheme.graphPlotFill,
+    );
   }
 
   /// Catmull-Rom curve through every sample. The stroke is the graph.

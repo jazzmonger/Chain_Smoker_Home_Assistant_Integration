@@ -136,6 +136,7 @@ class HaTabletControlView extends StatelessWidget {
                   series: series,
                   window: window,
                   elapsedOrigin: elapsedOrigin,
+                  unitsFahrenheit: unitsFahrenheit,
                   onToggleChamber: onToggleChamber,
                   onToggleSet: onToggleSet,
                   onToggleFire: onToggleFire,
@@ -479,6 +480,7 @@ class _GraphCard extends StatelessWidget {
     required this.series,
     required this.window,
     required this.elapsedOrigin,
+    required this.unitsFahrenheit,
     required this.onToggleChamber,
     required this.onToggleSet,
     required this.onToggleFire,
@@ -497,6 +499,7 @@ class _GraphCard extends StatelessWidget {
   final List<HaTabletGraphSeries> series;
   final Duration window;
   final DateTime? elapsedOrigin;
+  final bool unitsFahrenheit;
   final VoidCallback onToggleChamber;
   final VoidCallback onToggleSet;
   final VoidCallback onToggleFire;
@@ -555,9 +558,11 @@ class _GraphCard extends StatelessWidget {
           const SizedBox(height: 6),
           Expanded(
             child: HaTabletGraph(
+              key: const ValueKey('control-temp-graph'),
               series: series,
               window: window,
               elapsedOrigin: elapsedOrigin,
+              unitsFahrenheit: unitsFahrenheit,
             ),
           ),
           const SizedBox(height: 8),

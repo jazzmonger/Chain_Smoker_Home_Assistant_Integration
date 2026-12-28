@@ -941,12 +941,14 @@ class _HaTabletDashboardState extends State<HaTabletDashboard>
       if (_enabled.contains('chamber'))
         HaTabletGraphSeries(
           id: 'chamber',
+          label: 'Chamber',
           history: _historyFor('chamber'),
           color: _colorFor('chamber', HaTabletTheme.gold),
         ),
       if (_enabled.contains('set'))
         HaTabletGraphSeries(
           id: 'set',
+          label: 'Set',
           history: _historyFor('set'),
           color: _colorFor('set', HaTabletTheme.setGray),
           dashed: true,
@@ -954,6 +956,7 @@ class _HaTabletDashboardState extends State<HaTabletDashboard>
       if (_enabled.contains('firepot'))
         HaTabletGraphSeries(
           id: 'firepot',
+          label: 'Fire',
           history: _historyFor('firepot'),
           color: _colorFor('firepot', HaTabletTheme.fire),
           rightAxis: true,
@@ -962,6 +965,7 @@ class _HaTabletDashboardState extends State<HaTabletDashboard>
         if (p.enabled)
           HaTabletGraphSeries(
             id: p.key,
+            label: p.label,
             history: _historyFor(p.key),
             color: p.color,
           ),

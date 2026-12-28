@@ -6,6 +6,7 @@ import '../all_temps_time_windows.dart';
 import '../cook_theme.dart';
 import '../temp_history.dart';
 import '../temp_units.dart';
+import '../widgets/graph_scrub.dart';
 import '../widgets/time_axis.dart';
 
 /// Multi-series All Temps plot with labeled axes, pinch zoom, scrub, and pan.
@@ -284,22 +285,34 @@ class _AllTempsMultiGraphState extends State<AllTempsMultiGraph> {
                     _plotWidth = math.max(1, c.maxWidth - _left - 2);
                     return ClipRRect(
                       borderRadius: BorderRadius.circular(12),
-                      child: CustomPaint(
-                        painter: _AllTempsPainter(
-                          series:
-                              widget.series.where((e) => e.enabled).toList(),
-                          setpointF: widget.setpointF,
-                          unitsFahrenheit: widget.unitsFahrenheit,
-                          window: _visibleWindow(),
-                          elapsedOrigin: widget.elapsedOrigin,
-                          end: end,
-                          yZoom: _yZoom,
-                          scrubFrac: _scrubFrac,
-                          scaler: MediaQuery.textScalerOf(context),
-                          showValueTags: widget.showValueTags,
-                          doorEvents: widget.doorEvents,
+                      child: MouseRegion(
+                        cursor: SystemMouseCursors.precise,
+                        onHover: (e) {
+                          final frac = GraphScrub.fracFromLocalX(
+                            x: e.localPosition.dx,
+                            plotLeft: _left,
+                            plotWidth: _plotWidth,
+                          );
+                          if (frac == null) return;
+                          setState(() => _scrubFrac = frac);
+                        },
+                        child: CustomPaint(
+                          painter: _AllTempsPainter(
+                            series:
+                                widget.series.where((e) => e.enabled).toList(),
+                            setpointF: widget.setpointF,
+                            unitsFahrenheit: widget.unitsFahrenheit,
+                            window: _visibleWindow(),
+                            elapsedOrigin: widget.elapsedOrigin,
+                            end: end,
+                            yZoom: _yZoom,
+                            scrubFrac: _scrubFrac,
+                            scaler: MediaQuery.textScalerOf(context),
+                            showValueTags: widget.showValueTags,
+                            doorEvents: widget.doorEvents,
+                          ),
+                          child: const SizedBox.expand(),
                         ),
-                        child: const SizedBox.expand(),
                       ),
                     );
                   },
@@ -402,20 +415,6 @@ class _AllTempsPainter extends CustomPainter {
     return 10 * mag;
   }
 
-  static String _shortLabel(String label) {
-    final t = label.trim();
-    if (t.length <= 10) return t;
-    final first = t.split(RegExp(r'\s+')).first;
-    if (first.length <= 12) return first;
-    return '${t.substring(0, 9)}...';
-  }
-
-  static String _scrubSeriesLabel(String label) {
-    final t = _shortLabel(label);
-    if (t.length <= 8) return t;
-    return '${t.substring(0, 7)}...';
-  }
-
   @override
   void paint(Canvas canvas, Size size) {
     canvas.save();
@@ -491,7 +490,7 @@ class _AllTempsPainter extends CustomPainter {
     );
     _text(
       canvas,
-      _formatInspectTime(end),
+      GraphScrub.formatInspectTime(end),
       Offset(dataPlot.right - 36, dataPlot.top + 2),
       labelStyle,
     );
@@ -585,82 +584,54 @@ class _AllTempsPainter extends CustomPainter {
     );
 
     if (showValueTags) {
-    final scrubFracClamped = scrubFrac?.clamp(0.0, 1.0);
-    final newest = _newestSample(end);
-    // Finger left is the start of the trace. Newer time is to the right.
-    final fromLeft = scrubFracClamped == null
-        ? null
-        : (1.0 - scrubFracClamped);
-    final scrubX = fromLeft == null
-        ? (newest == null
-            ? dataPlot.left
-            : _xAt(newest, axisOrigin, dataPlot))
-        : dataPlot.left + fromLeft * dataPlot.width;
-    final inspectTime = fromLeft == null
-        ? (newest ?? axisOrigin)
-        : axisOrigin.add(
-            Duration(
-              milliseconds: (fromLeft * window.inMilliseconds).round(),
+      final newest = _newestSample(end);
+      final newestFromLeft = newest == null
+          ? null
+          : ((_xAt(newest, axisOrigin, dataPlot) - dataPlot.left) /
+                  math.max(dataPlot.width, 1))
+              .clamp(0.0, 1.0);
+      final scrubX = GraphScrub.scrubX(
+        plot: dataPlot,
+        scrubFrac: scrubFrac,
+        newestFromLeft: newestFromLeft,
+      );
+      final inspectTime = GraphScrub.inspectTime(
+        axisOrigin: axisOrigin,
+        window: window,
+        scrubFrac: scrubFrac,
+        newest: newest,
+      );
+
+      final hits = <GraphScrubHit>[];
+      for (final s in series) {
+        final v = s.history.valueAtTime(inspectTime);
+        if (v == null) continue;
+        final anchorY = s.rightAxis
+            ? dataPlot.bottom - (v - rymin) / rspan * dataPlot.height
+            : dataPlot.bottom - (v - ymin) / span * dataPlot.height;
+        hits.add(
+          GraphScrubHit(
+            color: s.color,
+            tempF: v,
+            anchorY: anchorY,
+            text: GraphScrub.valueTag(
+              s.label,
+              TempUnits.format(v, unitsFahrenheit, includeUnit: true),
             ),
-          );
+          ),
+        );
+      }
 
-    canvas.save();
-    canvas.clipRect(dataPlot);
-    canvas.drawLine(
-      Offset(scrubX, dataPlot.top),
-      Offset(scrubX, dataPlot.bottom),
-      Paint()
-        ..color = Colors.white.withValues(alpha: scrubFrac == null ? 0.35 : 0.55)
-        ..strokeWidth = 1,
-    );
-
-    final annotations = <({
-      Color color,
-      double tempF,
-      double anchorY,
-      String text,
-    })>[];
-    for (final s in series) {
-      final v = s.history.valueAtTime(inspectTime);
-      if (v == null) continue;
-      final anchorY = s.rightAxis
-          ? dataPlot.bottom - (v - rymin) / rspan * dataPlot.height
-          : dataPlot.bottom - (v - ymin) / span * dataPlot.height;
-      canvas.drawCircle(
-        Offset(scrubX, anchorY),
-        2.5,
-        Paint()..color = s.color,
+      paintGraphScrubOverlay(
+        canvas: canvas,
+        plot: dataPlot,
+        scrubX: scrubX,
+        active: scrubFrac != null,
+        inspectTime: inspectTime,
+        hits: hits,
+        scaler: scaler,
+        timeStyle: labelStyle.copyWith(color: CookTheme.fg, fontSize: 8),
       );
-      final tag =
-          '${_scrubSeriesLabel(s.label)} ${TempUnits.format(v, unitsFahrenheit, includeUnit: true)}';
-      annotations.add((
-        color: s.color,
-        tempF: v,
-        anchorY: anchorY,
-        text: tag,
-      ));
-    }
-    canvas.restore();
-
-    _drawScrubValueLabels(
-      canvas,
-      dataPlot: dataPlot,
-      scrubX: scrubX,
-      entries: annotations,
-    );
-
-    if (scrubFrac != null) {
-      _text(
-        canvas,
-        _formatInspectTime(inspectTime),
-        Offset(
-          scrubX.clamp(dataPlot.left, dataPlot.right),
-          dataPlot.top + 2,
-        ),
-        labelStyle.copyWith(color: CookTheme.fg, fontSize: 8),
-        center: true,
-      );
-    }
     }
 
     canvas.restore();
@@ -708,114 +679,6 @@ class _AllTempsPainter extends CustomPainter {
       tp.paint(canvas, Offset(-tp.width / 2, -tp.height / 2));
       canvas.restore();
     }
-  }
-
-  String _formatInspectTime(DateTime t) {
-    final h = t.hour % 12 == 0 ? 12 : t.hour % 12;
-    final m = t.minute.toString().padLeft(2, '0');
-    final ap = t.hour >= 12 ? 'p' : 'a';
-    return '$h:$m$ap';
-  }
-
-  /// Labels at the scrub line: Y follows each series; nudge apart if overlapping.
-  void _drawScrubValueLabels(
-    Canvas canvas, {
-    required Rect dataPlot,
-    required double scrubX,
-    required List<
-        ({
-          Color color,
-          double tempF,
-          double anchorY,
-          String text,
-        })> entries,
-  }) {
-    if (entries.isEmpty) return;
-
-    const minStackGap = 15.0;
-    final minY = dataPlot.top + 2;
-    final maxY = dataPlot.bottom - 4;
-
-    final sorted = entries.toList()
-      ..sort((a, b) => a.anchorY.compareTo(b.anchorY));
-
-    final style = TextStyle(
-      fontSize: 8,
-      fontWeight: FontWeight.w600,
-      height: 1.1,
-    );
-
-    final layouts = <TextPainter>[];
-    for (final entry in sorted) {
-      final tp = TextPainter(
-        text: TextSpan(
-          text: entry.text,
-          style: style.copyWith(color: entry.color),
-        ),
-        textDirection: TextDirection.ltr,
-        textScaler: scaler,
-        maxLines: 1,
-        ellipsis: '...',
-      )..layout(maxWidth: dataPlot.width * 0.42);
-      layouts.add(tp);
-    }
-
-    final ys = sorted.map((e) => e.anchorY).toList();
-    for (var i = 1; i < ys.length; i++) {
-      final gap = math.max(minStackGap, layouts[i - 1].height + 4);
-      if (ys[i] < ys[i - 1] + gap) {
-        ys[i] = ys[i - 1] + gap;
-      }
-    }
-    if (ys.isNotEmpty && ys.last > maxY) {
-      ys[ys.length - 1] = maxY;
-      for (var i = ys.length - 2; i >= 0; i--) {
-        final gap = math.max(minStackGap, layouts[i + 1].height + 4);
-        final next = ys[i + 1] - gap;
-        if (ys[i] > next) ys[i] = next;
-      }
-    }
-    if (ys.isNotEmpty && ys.first < minY) {
-      ys[0] = minY;
-      for (var i = 1; i < ys.length; i++) {
-        final gap = math.max(minStackGap, layouts[i - 1].height + 4);
-        if (ys[i] < ys[i - 1] + gap) {
-          ys[i] = ys[i - 1] + gap;
-        }
-      }
-    }
-
-    final clip = Rect.fromLTRB(
-      dataPlot.left,
-      dataPlot.top,
-      dataPlot.right,
-      dataPlot.bottom,
-    );
-    canvas.save();
-    canvas.clipRect(clip);
-
-    for (var i = 0; i < sorted.length; i++) {
-      final tp = layouts[i];
-      final labelH = tp.height;
-      final y = ys[i].clamp(minY, maxY) - labelH / 2;
-
-      var labelX = scrubX + 5;
-      if (labelX + tp.width > dataPlot.right - 2) {
-        labelX = scrubX - tp.width - 5;
-      }
-      labelX = labelX.clamp(dataPlot.left + 2, dataPlot.right - tp.width - 2);
-
-      final bg = RRect.fromRectAndRadius(
-        Rect.fromLTWH(labelX - 2, y - 1, tp.width + 4, labelH + 2),
-        const Radius.circular(2),
-      );
-      canvas.drawRRect(
-        bg,
-        Paint()..color = const Color(0xFF0F1419).withValues(alpha: 0.9),
-      );
-      tp.paint(canvas, Offset(labelX, y));
-    }
-    canvas.restore();
   }
 
   /// Left edge of the visible window. [window] is already clamped to
