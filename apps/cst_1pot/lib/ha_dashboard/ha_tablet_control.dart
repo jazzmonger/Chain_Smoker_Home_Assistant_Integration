@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../all_temps_time_windows.dart';
 import '../widgets/all_temps_series_chip.dart';
+import '../widgets/recipe_skip_pill.dart';
 import 'ha_tablet_graph.dart';
 import 'ha_tablet_metrics.dart';
 import 'ha_tablet_theme.dart';
@@ -59,6 +60,7 @@ class HaTabletControlView extends StatelessWidget {
     required this.onWindow,
     required this.onOpenRecipes,
     required this.onOpenAlerts,
+    this.onSkipStep,
   });
 
   final int cookSeconds;
@@ -93,6 +95,9 @@ class HaTabletControlView extends StatelessWidget {
   final ValueChanged<int> onWindow;
   final VoidCallback onOpenRecipes;
   final VoidCallback onOpenAlerts;
+
+  /// Skip pill on the active step. The index is 0-based.
+  final ValueChanged<int>? onSkipStep;
 
   @override
   Widget build(BuildContext context) {
@@ -149,6 +154,7 @@ class HaTabletControlView extends StatelessWidget {
                       child: _RecipeCard(
                         recipe: recipe,
                         onOpenRecipes: onOpenRecipes,
+                        onSkipStep: onSkipStep,
                       ),
                     ),
                     const SizedBox(height: 10),
@@ -674,10 +680,15 @@ class _WindowPill extends StatelessWidget {
 }
 
 class _RecipeCard extends StatelessWidget {
-  const _RecipeCard({required this.recipe, required this.onOpenRecipes});
+  const _RecipeCard({
+    required this.recipe,
+    required this.onOpenRecipes,
+    this.onSkipStep,
+  });
 
   final HaTabletRecipeView recipe;
   final VoidCallback onOpenRecipes;
+  final ValueChanged<int>? onSkipStep;
 
   @override
   Widget build(BuildContext context) {
@@ -733,7 +744,13 @@ class _RecipeCard extends StatelessWidget {
               child: ListView.separated(
                 itemCount: recipe.steps.length,
                 separatorBuilder: (_, _) => const SizedBox(height: 8),
-                itemBuilder: (context, i) => _StepCard(step: recipe.steps[i]),
+                itemBuilder: (context, i) => _StepCard(
+                  step: recipe.steps[i],
+                  onSkip: onSkipStep == null ||
+                          recipe.steps[i].status != 'active'
+                      ? null
+                      : () => onSkipStep!(i),
+                ),
               ),
             ),
         ],
@@ -743,14 +760,15 @@ class _RecipeCard extends StatelessWidget {
 }
 
 class _StepCard extends StatelessWidget {
-  const _StepCard({required this.step});
+  const _StepCard({required this.step, this.onSkip});
   final HaTabletRecipeStep step;
+  final VoidCallback? onSkip;
 
   @override
   Widget build(BuildContext context) {
     final active = step.status == 'active';
     final done = step.status == 'done';
-    return Container(
+    final card = Container(
       padding: const EdgeInsets.fromLTRB(10, 8, 10, 8),
       decoration: BoxDecoration(
         color: HaTabletTheme.cardAlt,
@@ -761,6 +779,7 @@ class _StepCard extends StatelessWidget {
         ),
       ),
       child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           if (done)
             const Icon(Icons.check_circle, color: HaTabletTheme.done, size: 20)
@@ -817,16 +836,39 @@ class _StepCard extends StatelessWidget {
           Column(
             crossAxisAlignment: CrossAxisAlignment.end,
             children: [
-              Text(
-                done
-                    ? 'DONE'
-                    : (active ? 'ACTIVE' : ''),
-                style: TextStyle(
-                  color: done ? HaTabletTheme.done : HaTabletTheme.cyan,
-                  fontSize: 10,
-                  fontWeight: FontWeight.w800,
+              if (step.probeText.isNotEmpty)
+                Text(
+                  step.probeText,
+                  style: const TextStyle(
+                    color: HaTabletTheme.fg,
+                    fontSize: 11,
+                    fontWeight: FontWeight.w800,
+                  ),
+                )
+              else
+                Text(
+                  done
+                      ? 'DONE'
+                      : (step.pendingSkip
+                          ? 'SKIP'
+                          : (active ? 'ACTIVE' : '')),
+                  style: TextStyle(
+                    color: done ? HaTabletTheme.done : HaTabletTheme.cyan,
+                    fontSize: 10,
+                    fontWeight: FontWeight.w800,
+                  ),
                 ),
-              ),
+              if (active && step.probeText.isNotEmpty) ...[
+                const SizedBox(height: 2),
+                const Text(
+                  'ACTIVE',
+                  style: TextStyle(
+                    color: HaTabletTheme.cyan,
+                    fontSize: 10,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+              ],
               if (active && step.remainingS >= 0)
                 Padding(
                   padding: const EdgeInsets.only(top: 2),
@@ -840,11 +882,16 @@ class _StepCard extends StatelessWidget {
                     ),
                   ),
                 ),
+              if (active && onSkip != null) ...[
+                const SizedBox(height: 6),
+                RecipeSkipPill(onPressed: onSkip!),
+              ],
             ],
           ),
         ],
       ),
     );
+    return card;
   }
 }
 

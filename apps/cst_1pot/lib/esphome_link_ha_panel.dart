@@ -15,6 +15,7 @@ import 'pending_hold.dart';
 import 'grill_live_status.dart';
 import 'ble/ble_provision_client.dart';
 import 'ha/ha_grill_list_row.dart';
+import 'ha/ha_temp_history.dart';
 import 'ha/ha_demo_publish_guard.dart';
 import 'ha/ha_grill_transport.dart';
 import 'ha/ha_alerts_settings_api.dart';
@@ -61,10 +62,15 @@ class EsphomeLink {
   List<bool> tempsAlertsLive = const [false, false, false, false];
   var tempsAlertFromController = false;
 
-  /// Portal All Temps through HA. The browser cannot reach the portal itself.
+  /// Portal All Temps through HA, plus the coordinator history buffer.
+  ///
+  /// The phone backfills graphs from the portal. The HA panel does the same
+  /// when the portal session is signed in, and always merges temperatures the
+  /// integration has already seen so a reload is not a blank chart.
   Future<Map<String, dynamic>?> fetchAllTemps({bool refresh = false}) async {
     final entryId = _entryId;
     if (entryId == null || entryId.isEmpty) return null;
+    Map<String, dynamic>? portal;
     try {
       final resp = await _ws.sendCommand(
         'chain_smoker/all_temps',
@@ -75,10 +81,21 @@ class EsphomeLink {
       );
       final result = resp['result'];
       if (result is Map && result['payload'] is Map) {
-        return Map<String, dynamic>.from(result['payload'] as Map);
+        portal = Map<String, dynamic>.from(result['payload'] as Map);
       }
     } catch (_) {}
-    return null;
+    Map<String, dynamic>? history;
+    try {
+      final resp = await _ws.sendCommand(
+        'chain_smoker/temp_history',
+        extra: <String, dynamic>{'entry_id': entryId},
+      );
+      final result = resp['result'];
+      if (result is Map && result['payload'] is Map) {
+        history = Map<String, dynamic>.from(result['payload'] as Map);
+      }
+    } catch (_) {}
+    return mergeHaTempHistory(portal: portal, history: history);
   }
 
   /// HA panel portal sign-in lives on the integration options, not Settings.
@@ -380,8 +397,9 @@ class EsphomeLink {
       chamberF: chamber != null && chamber > 0 && chamber < 1200
           ? chamber
           : cur.chamberF,
-      firepotF: firepot != null && firepot > 0 && firepot < 1200
-          ? firepot
+      applyFirepotF: j.containsKey('firepot_f'),
+      firepotF: j.containsKey('firepot_f')
+          ? (GrillLiveStatus.firepotHasActualReading(firepot) ? firepot : null)
           : cur.firepotF,
       statusMsg: GrillLiveStatus.phoneStatusFromLive(
         rawStatus,
@@ -1009,6 +1027,9 @@ class EsphomeLink {
   }
 
   Future<void> setFirepotTc(bool on) async {
+    if (on && !GrillLiveStatus.firepotHasActualReading(state.value.firepotF)) {
+      return;
+    }
     await _publishCmd({'firepot_tc': on});
   }
 

@@ -11,6 +11,7 @@ import '../recipe_form.dart';
 import '../temp_units.dart';
 import '../temps_series_look.dart';
 import '../widgets/cst_settings_list.dart';
+import '../widgets/recipe_skip_pill.dart';
 import '../widgets/recipe_text_pill.dart';
 
 /// One account recipe: its steps, Load and Start, and live progress while the
@@ -839,6 +840,7 @@ class _RecipeOverviewScreenState extends State<RecipeOverviewScreen> {
     bool unitsFahrenheit = true,
     _StepProbe? probe,
   }) {
+    final canSkip = tappable && active && (_demoOn || !widget.link.controlLocked);
     final tile = _step(
       index + 1,
       line,
@@ -852,6 +854,7 @@ class _RecipeOverviewScreenState extends State<RecipeOverviewScreen> {
       setpointF: setpointF,
       unitsFahrenheit: unitsFahrenheit,
       probe: probe,
+      onSkip: canSkip ? () => _askStep(index) : null,
     );
     if (!tappable) return KeyedSubtree(key: key, child: tile);
     if (!_demoOn && widget.link.controlLocked) {
@@ -873,6 +876,7 @@ class _RecipeOverviewScreenState extends State<RecipeOverviewScreen> {
     double setpointF = 0,
     bool unitsFahrenheit = true,
     _StepProbe? probe,
+    VoidCallback? onSkip,
   }) {
     final status = !active
         ? ''
@@ -979,6 +983,17 @@ class _RecipeOverviewScreenState extends State<RecipeOverviewScreen> {
                   Padding(
                     padding: const EdgeInsets.only(top: 6),
                     child: _waitReadout(probe.label, probe.value, probe.color),
+                  ),
+                if (onSkip != null)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 8),
+                    child: Align(
+                      alignment: Alignment.centerRight,
+                      child: RecipeSkipPill(
+                        onPressed: onSkip,
+                        foreground: CookTheme.tint,
+                      ),
+                    ),
                   ),
               ],
             ),

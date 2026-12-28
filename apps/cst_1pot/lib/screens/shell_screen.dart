@@ -570,6 +570,7 @@ class _ShellScreenState extends State<ShellScreen> {
                   tabIndex: _tab,
                   onSelectTab: _selectTab,
                   onSwitchController: widget.onSwitchController,
+                  haControllerList: widget.link.listGrills,
                   section: _tabletSection(),
                 );
               }

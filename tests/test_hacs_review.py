@@ -32,6 +32,7 @@ READ_ONLY_WS = {
     "ws_notify_settings_get",
     "ws_firmware_latest",
     "ws_all_temps",
+    "ws_temp_history",
     "ws_portal_status",
     "ws_integration_about",
 }

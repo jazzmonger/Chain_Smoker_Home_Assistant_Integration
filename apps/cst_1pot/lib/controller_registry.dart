@@ -465,6 +465,27 @@ class ControllerRegistry extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Drop saved phone/portal profiles that are not in the HA grill list.
+  Future<void> retainHaProfiles(Iterable<String> deviceIds) async {
+    await ensureLoaded();
+    final keep = <String>{
+      for (final id in deviceIds)
+        if (id.trim().isNotEmpty) _profileMergeKey(id),
+    };
+    final before = _profiles.length;
+    _profiles.removeWhere((p) => !keep.contains(_profileMergeKey(p.deviceId)));
+    final active = _activeDeviceId;
+    if (active != null &&
+        active.isNotEmpty &&
+        !keep.contains(_profileMergeKey(active))) {
+      _activeDeviceId = _profiles.isEmpty ? null : _profiles.first.deviceId;
+    }
+    if (_profiles.length != before || _activeDeviceId != active) {
+      await _saveProfiles();
+      notifyListeners();
+    }
+  }
+
   Future<void> upsertProfile(ControllerProfile profile) async {
     await ensureLoaded();
     await _forgetPhoneHide(profile.deviceId);

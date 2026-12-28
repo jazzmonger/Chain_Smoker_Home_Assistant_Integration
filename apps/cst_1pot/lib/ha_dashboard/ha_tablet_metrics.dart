@@ -21,6 +21,8 @@ class HaTabletRecipeStep {
     required this.detail,
     required this.status,
     this.remainingS = -1,
+    this.pendingSkip = false,
+    this.probeText = '',
   });
 
   final int index;
@@ -32,6 +34,12 @@ class HaTabletRecipeStep {
 
   /// Seconds left on a timed active step. Negative when there is no countdown.
   final int remainingS;
+
+  /// A later step marked to be skipped when the cook reaches it.
+  final bool pendingSkip;
+
+  /// Live probe reading for the upper-right of this step. Empty when none.
+  final String probeText;
 }
 
 class HaTabletRecipeView {
@@ -201,6 +209,7 @@ HaTabletRecipeView haTabletRecipeView({
   required bool demo,
   PortalRecipe? recipe,
   int remainingS = -1,
+  int skipMask = 0,
 }) {
   if (demo &&
       state.recipeStatus.trim().toLowerCase() != 'running' &&
@@ -252,6 +261,16 @@ HaTabletRecipeView haTabletRecipeView({
                 ? 'done'
                 : (i == active ? 'active' : 'pending')),
         remainingS: showCountdown && i == active ? remainingS : -1,
+        pendingSkip: running &&
+            i > active &&
+            i < 48 &&
+            (skipMask & (1 << i)) != 0,
+        probeText: _probeTextFor(
+          state: state,
+          index: i,
+          stored: stored,
+          lines: lines,
+        ),
       ),
   ];
   return HaTabletRecipeView(
@@ -299,6 +318,29 @@ HaTabletRecipeView _demoBrisketView(DeviceState state) {
         ),
     ],
   );
+}
+
+String _probeTextFor({
+  required DeviceState state,
+  required int index,
+  required List<Map<String, dynamic>> stored,
+  required List<String> lines,
+}) {
+  int? jack;
+  if (index < stored.length) {
+    jack = recipeStepProbeIndex(stored[index]);
+  } else if (index < lines.length) {
+    jack = recipeTimelineProbeIndex(lines[index]);
+  }
+  if (jack == null) return '';
+  double? tempF;
+  for (final probe in state.probesLocal.probes) {
+    if (probe.id != 'meat$jack') continue;
+    tempF = probe.tempF;
+    break;
+  }
+  final value = tempF == null || !tempF.isFinite ? '--' : '${tempF.round()}°';
+  return 'P$jack $value';
 }
 
 String _detailFor({

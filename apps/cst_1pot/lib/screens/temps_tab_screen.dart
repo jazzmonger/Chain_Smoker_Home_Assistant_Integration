@@ -202,6 +202,9 @@ class _TempsTabScreenState extends State<TempsTabScreen>
     widget.vpsSync.detachChamberHistory(_chamber);
     widget.vpsSync.detachSetpointHistory(_setHist);
     widget.vpsSync.detachFirepotHistory(_firepot);
+    for (final entry in _localHist.entries) {
+      widget.vpsSync.detachLocalProbeHistory(entry.key, entry.value);
+    }
     ControllerRegistry.instance.removeListener(_onActiveControllerChanged);
     widget.link.tempsLookTick.removeListener(_onControllerTempsLook);
     widget.link.state.removeListener(_onLive);
@@ -236,8 +239,9 @@ class _TempsTabScreenState extends State<TempsTabScreen>
     _setHist.clear();
     _localDoorOpens.clear();
     _doorWasOn = null;
-    for (final h in _localHist.values) {
-      h.clear();
+    for (final entry in _localHist.entries) {
+      widget.vpsSync.detachLocalProbeHistory(entry.key, entry.value);
+      entry.value.clear();
     }
     _localHist.clear();
     _vpsCoreHistoryRefreshDone = false;
@@ -557,7 +561,11 @@ class _TempsTabScreenState extends State<TempsTabScreen>
     }
     if (key.startsWith('local:')) {
       if (demoOn) return widget.demo.probeHistFor(key);
-      return _localHist.putIfAbsent(key, TempHistory.new);
+      return _localHist.putIfAbsent(key, () {
+        final hist = TempHistory(maxSamples: 12000);
+        widget.vpsSync.attachLocalProbeHistory(key, hist);
+        return hist;
+      });
     }
     if (key.startsWith('cloud:')) {
       if (demoOn) return widget.demo.probeHistFor(key);

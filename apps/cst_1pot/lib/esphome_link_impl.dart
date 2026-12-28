@@ -8652,6 +8652,10 @@ class EsphomeLink {
   }
 
   Future<void> setFirepotTc(bool on) async {
+    if (on &&
+        !GrillLiveStatus.firepotHasActualReading(state.value.firepotF)) {
+      return;
+    }
     final previous = state.value.firepotTc;
     try {
       await _withSmokerCommand(() async {

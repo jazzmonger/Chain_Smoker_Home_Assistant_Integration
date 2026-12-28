@@ -141,9 +141,11 @@ class _HaPanelAppState extends State<HaPanelApp> {
 
   Future<void> _syncGrillRegistry(List<HaGrillListRow> grills) async {
     _entryByDeviceId.clear();
+    final keep = <String>[];
     for (final g in grills) {
       final deviceId = g.deviceId.trim().isNotEmpty ? g.deviceId.trim() : g.entryId;
       _entryByDeviceId[deviceId] = g.entryId;
+      keep.add(deviceId);
       await ControllerRegistry.instance.upsertProfile(
         ControllerProfile(
           deviceId: deviceId,
@@ -152,6 +154,9 @@ class _HaPanelAppState extends State<HaPanelApp> {
         ),
       );
     }
+    // Browser storage can still hold phone or portal controllers from an
+    // earlier session. The HA panel only keeps grills from list_grills.
+    await ControllerRegistry.instance.retainHaProfiles(keep);
   }
 
   Future<void> _pickGrill() async {
@@ -200,6 +205,8 @@ class _HaPanelAppState extends State<HaPanelApp> {
       _initialTab = Uri.base.queryParameters['view'] == 'tuning' ? 4 : 0;
       final fromRoute = _entryIdFromRoute();
       if (fromRoute != null) {
+        final grills = await _fetchGrillList();
+        await _syncGrillRegistry(grills);
         await _startHaPanel(fromRoute);
       } else {
         final grills = await _fetchGrillList();

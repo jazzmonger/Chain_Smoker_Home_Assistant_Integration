@@ -27,6 +27,8 @@ class AllTempsVpsSync {
   final List<TempHistory> _chamberHists = [];
   final List<TempHistory> _setHists = [];
   final List<TempHistory> _firepotHists = [];
+  final Map<String, List<TempHistory>> _localProbeHists = {};
+  Map<String, dynamic>? _lastPayload;
 
   List<LiveProbeReading> cloudProbes = const [];
   double? chamberF;
@@ -47,6 +49,7 @@ class AllTempsVpsSync {
 
   void attachChamberHistory(TempHistory history) {
     if (!_chamberHists.contains(history)) _chamberHists.add(history);
+    _replayLastPayload();
   }
 
   void detachChamberHistory(TempHistory history) {
@@ -55,6 +58,7 @@ class AllTempsVpsSync {
 
   void attachSetpointHistory(TempHistory history) {
     if (!_setHists.contains(history)) _setHists.add(history);
+    _replayLastPayload();
   }
 
   void detachSetpointHistory(TempHistory history) {
@@ -63,6 +67,23 @@ class AllTempsVpsSync {
 
   void attachFirepotHistory(TempHistory history) {
     if (!_firepotHists.contains(history)) _firepotHists.add(history);
+    _replayLastPayload();
+  }
+
+  void attachLocalProbeHistory(String key, TempHistory history) {
+    final bucket = _localProbeHists.putIfAbsent(key, () => <TempHistory>[]);
+    if (!bucket.contains(history)) bucket.add(history);
+    _replayLastPayload();
+  }
+
+  void detachLocalProbeHistory(String key, TempHistory history) {
+    _localProbeHists[key]?.remove(history);
+  }
+
+  void _replayLastPayload() {
+    final payload = _lastPayload;
+    if (payload == null) return;
+    unawaited(_applyAllTempsPayload(payload, forceRefresh: false));
   }
 
   void detachFirepotHistory(TempHistory history) {
@@ -89,6 +110,8 @@ class AllTempsVpsSync {
     _chamberHists.clear();
     _setHists.clear();
     _firepotHists.clear();
+    _localProbeHists.clear();
+    _lastPayload = null;
   }
 
   Future<bool> refreshNow({bool forceRefresh = false}) =>
@@ -137,6 +160,7 @@ class AllTempsVpsSync {
         return false;
       }
       _appliedDeviceId = deviceId;
+      _lastPayload = Map<String, dynamic>.from(payload);
       return await _applyAllTempsPayload(
         payload,
         forceRefresh: forceRefresh,
@@ -269,6 +293,11 @@ class AllTempsVpsSync {
       changed = _mergeProbePointsById(probePointsById) || changed;
     }
 
+    final localProbePoints = payload['local_probe_points'];
+    if (localProbePoints is Map) {
+      changed = _mergeLocalProbePoints(localProbePoints) || changed;
+    }
+
     if (sessionId != null &&
         parsed != null &&
         _probesNeedHistoryBackfill(parsed) &&
@@ -374,6 +403,23 @@ class AllTempsVpsSync {
       }
       for (final hist in _firepotHists) {
         hist.sortSamplesByTime();
+      }
+    }
+    return changed;
+  }
+
+  bool _mergeLocalProbePoints(Map localProbePoints) {
+    var changed = false;
+    for (final entry in localProbePoints.entries) {
+      final key = entry.key.toString().trim();
+      final points = entry.value;
+      if (key.isEmpty || points is! List || points.isEmpty) continue;
+      final histories = _localProbeHists[key];
+      if (histories == null || histories.isEmpty) continue;
+      for (final hist in histories) {
+        final merged = _mergePoints(hist, points);
+        if (merged) hist.sortSamplesByTime();
+        changed = merged || changed;
       }
     }
     return changed;

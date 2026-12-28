@@ -18,6 +18,7 @@ from homeassistant.helpers.update_coordinator import DataUpdateCoordinator
 from .const import DOMAIN, LIVE_SNAPSHOT_MAX_AGE_S
 from .mqtt_client import ChainSmokerMqttClient
 from .protocol import parse_status
+from .temp_history import TempHistoryBuffer
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -46,6 +47,7 @@ class ChainSmokerCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         self._device_id: str | None = None
         self._unsub_stale: Callable[[], None] | None = None
         self._alert_engine: ChainSmokerAlertEngine | None = None
+        self.temp_history = TempHistoryBuffer()
 
     async def async_config_entry_first_refresh(self) -> None:
         """Push integration: seed empty data without polling."""
@@ -88,6 +90,7 @@ class ChainSmokerCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             self._device_id = str(parsed["device_id"])
 
         self.last_message_at = datetime.now()
+        self.temp_history.record(parsed)
         self.async_set_updated_data(parsed)
         if self._alert_engine is not None:
             self._alert_engine.handle_live(parsed)

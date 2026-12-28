@@ -17,6 +17,7 @@ import '../../esphome_link.dart';
 import '../../phone_app_theme.dart';
 import '../../phone_text_scale.dart';
 import '../../grill_live_merge.dart';
+import '../../grill_live_status.dart';
 import '../../models/device_state.dart';
 import '../../more_ui.dart';
 import '../../notification_choices.dart';
@@ -596,14 +597,25 @@ class _CookGroup extends StatelessWidget {
           title: 'Firepot temperature sensor',
           subtitle: 'On: show firepot temp and light from that sensor.',
           value: s.firepotTc &&
-                  s.firepotF != null &&
-                  s.firepotF!.isFinite
+                  GrillLiveStatus.firepotHasActualReading(s.firepotF)
               ? TempUnits.format(s.firepotF!, s.unitsFahrenheit)
               : null,
           switchValue: s.firepotTc,
-          enabled: s.connected,
-          onSwitchChanged: s.connected
-              ? (on) => unawaited(link.setFirepotTc(on))
+          // Off stays available. On requires a live firepot reading, same as
+          // the controller refusing firepot_tc when the probe is not reading.
+          enabled: s.connected &&
+              (s.firepotTc ||
+                  GrillLiveStatus.firepotHasActualReading(s.firepotF)),
+          onSwitchChanged: s.connected &&
+                  (s.firepotTc ||
+                      GrillLiveStatus.firepotHasActualReading(s.firepotF))
+              ? (on) {
+                  if (on &&
+                      !GrillLiveStatus.firepotHasActualReading(s.firepotF)) {
+                    return;
+                  }
+                  unawaited(link.setFirepotTc(on));
+                }
               : null,
         ),
         if (s.firepotTc)

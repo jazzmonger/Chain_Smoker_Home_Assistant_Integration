@@ -546,6 +546,46 @@ def async_setup(hass: HomeAssistant) -> None:
             payload["device_id"] = device_id
         connection.send_result(msg["id"], {"payload": payload})
 
+    @websocket_api.websocket_command(
+        {
+            vol.Required("type"): "chain_smoker/temp_history",
+            vol.Required("entry_id"): str,
+        }
+    )
+    @websocket_api.async_response
+    async def ws_temp_history(
+        hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict
+    ) -> None:
+        """Recent cook temperatures kept in memory since this entry loaded."""
+        entry_id = msg["entry_id"]
+        entry = hass.config_entries.async_get_entry(entry_id)
+        if entry is None or entry.domain != DOMAIN:
+            connection.send_error(msg["id"], "not_found", "Unknown grill")
+            return
+        coordinator: ChainSmokerCoordinator | None = hass.data.get(DOMAIN, {}).get(
+            entry_id
+        )
+        device_id = str(entry.unique_id or "")
+        if coordinator is None:
+            connection.send_result(
+                msg["id"],
+                {
+                    "payload": {
+                        "device_id": device_id,
+                        "chamber_points": [],
+                        "setpoint_points": [],
+                        "firepot_points": [],
+                        "local_probe_points": {},
+                        "source": "coordinator",
+                    }
+                },
+            )
+            return
+        if coordinator.device_id:
+            device_id = str(coordinator.device_id)
+        connection.send_result(
+            msg["id"], {"payload": coordinator.temp_history.payload(device_id)}
+        )
 
     @websocket_api.websocket_command({vol.Required("type"): "chain_smoker/portal_status"})
     @websocket_api.async_response
@@ -695,6 +735,7 @@ def async_setup(hass: HomeAssistant) -> None:
     websocket_api.async_register_command(hass, ws_firmware_latest)
     websocket_api.async_register_command(hass, ws_integration_about)
     websocket_api.async_register_command(hass, ws_all_temps)
+    websocket_api.async_register_command(hass, ws_temp_history)
     websocket_api.async_register_command(hass, ws_portal_status)
     websocket_api.async_register_command(hass, ws_portal_recipe_save)
     websocket_api.async_register_command(hass, ws_portal_recipe_duplicate)

@@ -12,6 +12,7 @@ import '../controller_registry.dart';
 import '../demo/demo_cook.dart';
 import '../esphome_link.dart';
 import '../ha/ha_alerts_settings_api.dart';
+import '../ha/ha_grill_list_row.dart';
 import '../models/device_state.dart';
 import '../models/esphome_entities.dart';
 import '../portal_api.dart';
@@ -38,6 +39,7 @@ class HaTabletDashboard extends StatefulWidget {
     required this.onSelectTab,
     required this.section,
     this.onSwitchController,
+    this.haControllerList,
   });
 
   final EsphomeLink link;
@@ -48,11 +50,16 @@ class HaTabletDashboard extends StatefulWidget {
   final Widget section;
   final Future<void> Function(String deviceId)? onSwitchController;
 
+  /// HA panel hamburger menu. When set, Controllers comes from this list
+  /// (`chain_smoker/list_grills`) instead of saved phone/portal profiles.
+  final Future<List<HaGrillListRow>> Function()? haControllerList;
+
   @override
   State<HaTabletDashboard> createState() => _HaTabletDashboardState();
 }
 
-class _HaTabletDashboardState extends State<HaTabletDashboard> {
+class _HaTabletDashboardState extends State<HaTabletDashboard>
+    with WidgetsBindingObserver {
   final TempHistory _chamber = TempHistory(maxSamples: 12000);
   final TempHistory _firepot = TempHistory(maxSamples: 12000);
   final TempHistory _setHist = TempHistory(maxSamples: 12000);
@@ -96,10 +103,13 @@ class _HaTabletDashboardState extends State<HaTabletDashboard> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     widget.link.state.addListener(_onLive);
     widget.demo.addListener(_onLive);
     widget.vpsSync.addListener(_onLive);
     widget.link.controllerSwitchTick.addListener(_onSwitch);
+    _attachGraphHistories();
+    unawaited(_backfillGraphs());
     _clock = Timer.periodic(const Duration(seconds: 1), (_) {
       if (!mounted) return;
       _tickStepClock();
@@ -120,7 +130,39 @@ class _HaTabletDashboardState extends State<HaTabletDashboard> {
   }
 
   @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed && !_demoOn) {
+      unawaited(_backfillGraphs());
+    }
+  }
+
+  void _attachGraphHistories() {
+    widget.vpsSync.attachChamberHistory(_chamber);
+    widget.vpsSync.attachSetpointHistory(_setHist);
+    widget.vpsSync.attachFirepotHistory(_firepot);
+    for (final entry in _probeHist.entries) {
+      widget.vpsSync.attachLocalProbeHistory(entry.key, entry.value);
+    }
+  }
+
+  void _detachGraphHistories() {
+    widget.vpsSync.detachChamberHistory(_chamber);
+    widget.vpsSync.detachSetpointHistory(_setHist);
+    widget.vpsSync.detachFirepotHistory(_firepot);
+    for (final entry in _probeHist.entries) {
+      widget.vpsSync.detachLocalProbeHistory(entry.key, entry.value);
+    }
+  }
+
+  Future<void> _backfillGraphs() async {
+    if (_demoOn || !widget.link.capabilities.probeFeed) return;
+    await widget.vpsSync.refreshNow();
+  }
+
+  @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    _detachGraphHistories();
     _setTimer?.cancel();
     _clock?.cancel();
     widget.link.state.removeListener(_onLive);
@@ -131,10 +173,13 @@ class _HaTabletDashboardState extends State<HaTabletDashboard> {
   }
 
   void _onSwitch() {
+    _detachGraphHistories();
     _chamber.clear();
     _firepot.clear();
     _setHist.clear();
     _probeHist.clear();
+    _attachGraphHistories();
+    unawaited(_backfillGraphs());
     _optSet = null;
     _optMode = null;
     unawaited(_loadPrefs());
@@ -219,7 +264,14 @@ class _HaTabletDashboardState extends State<HaTabletDashboard> {
         continue;
       }
       final key = historyKeyForCatalogEntry(entry);
-      _probeHist.putIfAbsent(key, TempHistory.new).push(entry.live?.tempF);
+      final hist = _probeHist.putIfAbsent(key, () {
+        final created = TempHistory(maxSamples: 12000);
+        if (key.startsWith('local:')) {
+          widget.vpsSync.attachLocalProbeHistory(key, created);
+        }
+        return created;
+      });
+      hist.push(entry.live?.tempF);
     }
     if (_optSet != null && (s.setpointF - _optSet!).abs() < 0.6) {
       _optSet = null;
@@ -319,7 +371,68 @@ class _HaTabletDashboardState extends State<HaTabletDashboard> {
     if (key == 'chamber') return _chamber;
     if (key == 'firepot') return _firepot;
     if (key == 'set') return _setHist;
-    return _probeHist.putIfAbsent(key, TempHistory.new);
+    return _probeHist.putIfAbsent(key, () {
+      final created = TempHistory(maxSamples: 12000);
+      if (key.startsWith('local:')) {
+        widget.vpsSync.attachLocalProbeHistory(key, created);
+      }
+      return created;
+    });
+  }
+
+  bool _canSkipRecipeStep(DeviceState s) {
+    if (!_controlsEnabled) return false;
+    return s.recipeStatus.trim().toLowerCase() == 'running';
+  }
+
+  /// Same prompt and commands as the Recipes page step list.
+  Future<void> _askSkipStep(int index) async {
+    final active = _state.recipeStep;
+    final later = index > active;
+    final choice = await showDialog<String>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        key: const ValueKey('recipe-step-dialog'),
+        title: const Text('This step'),
+        content: Text(
+          later
+              ? 'Skip grays this step out. It is skipped when the cook reaches it. Continue keeps it.'
+              : 'Skip moves to the next step. Continue stays on this step.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, 'continue'),
+            child: const Text('Continue'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, 'skip'),
+            child: const Text('Skip'),
+          ),
+        ],
+      ),
+    );
+    if (!mounted || choice == null) return;
+    try {
+      if (choice == 'skip') {
+        if (_demoOn) {
+          widget.demo.skipRecipe();
+        } else if (later) {
+          await widget.link.markRecipeSkip(index);
+        } else {
+          await widget.link.skipRecipe();
+        }
+      } else if (choice == 'continue') {
+        if (_demoOn) {
+          widget.demo.resumeRecipe();
+        } else if (later) {
+          await widget.link.clearRecipeSkip(index);
+        } else {
+          await widget.link.continueRecipe();
+        }
+      }
+    } catch (e) {
+      if (mounted) setState(() => _cmdError = '$e'.replaceFirst('Exception: ', ''));
+    }
   }
 
   Future<void> _runCmd(Future<void> action) async {
@@ -694,8 +807,38 @@ class _HaTabletDashboardState extends State<HaTabletDashboard> {
     );
   }
 
+  Future<List<({String id, String name})>> _hamburgerControllers() async {
+    final haList = widget.haControllerList;
+    final embedded = widget.link.capabilities.embedded || haList != null;
+    if (!embedded) {
+      return [
+        for (final p in ControllerRegistry.instance.profiles)
+          (id: p.deviceId, name: p.displayName ?? p.deviceId),
+      ];
+    }
+    // HA panel: only grills configured in Home Assistant. Saved phone or
+    // portal profiles in browser storage are not controllers on this panel.
+    try {
+      final grills = haList != null ? await haList() : await widget.link.listGrills();
+      await ControllerRegistry.instance.retainHaProfiles([
+        for (final g in grills)
+          g.deviceId.trim().isNotEmpty ? g.deviceId.trim() : g.entryId,
+      ]);
+      return [
+        for (final g in grills)
+          (
+            id: g.deviceId.trim().isNotEmpty ? g.deviceId.trim() : g.entryId,
+            name: g.displayName,
+          ),
+      ];
+    } catch (_) {
+      return const [];
+    }
+  }
+
   Future<void> _openMenu() async {
-    final profiles = ControllerRegistry.instance.profiles;
+    final controllers = await _hamburgerControllers();
+    if (!mounted) return;
     await showDialog<void>(
       context: context,
       builder: (ctx) {
@@ -722,16 +865,16 @@ class _HaTabletDashboardState extends State<HaTabletDashboard> {
                       widget.onSelectTab(item.$1);
                     },
                   ),
-                if (profiles.length > 1) ...[
+                if (controllers.length > 1) ...[
                   const Divider(),
                   const ListTile(title: Text('Controllers')),
-                  for (final p in profiles)
+                  for (final p in controllers)
                     ListTile(
-                      title: Text(p.displayName ?? p.deviceId),
+                      title: Text(p.name),
                       onTap: () {
                         Navigator.pop(ctx);
                         unawaited(
-                          widget.onSwitchController?.call(p.deviceId) ??
+                          widget.onSwitchController?.call(p.id) ??
                               Future.value(),
                         );
                       },
@@ -830,6 +973,7 @@ class _HaTabletDashboardState extends State<HaTabletDashboard> {
       demo: _demoOn,
       recipe: _activeRecipe(s),
       remainingS: _shownRemainS,
+      skipMask: s.recipeSkipMask,
     );
     final cookSeconds = s.cookRunS;
     final name = s.smokerDisplayName.trim().isNotEmpty
@@ -934,6 +1078,9 @@ class _HaTabletDashboardState extends State<HaTabletDashboard> {
                       onWindow: (i) => setState(() => _windowIdx = i),
                       onOpenRecipes: () => widget.onSelectTab(2),
                       onOpenAlerts: () => widget.onSelectTab(3),
+                      onSkipStep: _canSkipRecipeStep(s)
+                          ? (index) => unawaited(_askSkipStep(index))
+                          : null,
                     )
                   : Column(
                       children: [
