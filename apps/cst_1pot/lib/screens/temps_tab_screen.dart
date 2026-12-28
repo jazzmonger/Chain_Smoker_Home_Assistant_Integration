@@ -78,6 +78,7 @@ class _TempsTabScreenState extends State<TempsTabScreen>
   bool _seriesPrefsReady = false;
   bool _paletteTouched = false;
   bool _hadSavedPalette = false;
+  bool _haPortalSignedIn = false;
   bool _vpsRefreshing = false;
   bool _demoCookShown = false;
   bool _vpsCoreHistoryRefreshDone = false;
@@ -142,6 +143,14 @@ class _TempsTabScreenState extends State<TempsTabScreen>
     widget.vpsSync.attachChamberHistory(_chamber);
     widget.vpsSync.attachSetpointHistory(_setHist);
     widget.vpsSync.attachFirepotHistory(_firepot);
+    unawaited(_loadHaPortalSignedIn());
+  }
+
+  Future<void> _loadHaPortalSignedIn() async {
+    if (!widget.link.capabilities.embedded) return;
+    final signedIn = await widget.link.portalSignedIn();
+    if (!mounted || signedIn == _haPortalSignedIn) return;
+    setState(() => _haPortalSignedIn = signedIn);
   }
 
   @override
@@ -463,9 +472,23 @@ class _TempsTabScreenState extends State<TempsTabScreen>
     if (_seriesPrefsReady) unawaited(_persistSeriesPrefs());
   }
 
-  Future<void> _refreshFromVps() async {
+  bool get _haEmbedded => widget.link.capabilities.embedded;
+
+  bool get _showPortalRefresh =>
+      !_haEmbedded || _haPortalSignedIn;
+
+  Future<void> _refreshFromVps({bool userInitiated = false}) async {
     if (!widget.link.capabilities.probeFeed) return;
     if (_vpsRefreshing || widget.demo.running) return;
+    if (_haEmbedded && !_haPortalSignedIn) {
+      await _loadHaPortalSignedIn();
+      if (!mounted) return;
+      if (!_haPortalSignedIn) {
+        // Local probes already come from Home Assistant. A signed-out portal
+        // is not a Settings sign-in problem on this panel.
+        return;
+      }
+    }
     setState(() => _vpsRefreshing = true);
     var ok = false;
     try {
@@ -475,10 +498,13 @@ class _TempsTabScreenState extends State<TempsTabScreen>
     }
     if (!mounted) return;
     if (!ok) {
+      if (_haEmbedded && !userInitiated) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
+        SnackBar(
           content: Text(
-            'Could not refresh from the online portal. Sign in under Settings and check the active controller.',
+            _haEmbedded
+                ? 'Could not refresh probes from Home Assistant.'
+                : 'Could not refresh from the online portal. Sign in under Settings and check the active controller.',
           ),
         ),
       );
@@ -1703,8 +1729,16 @@ class _TempsTabScreenState extends State<TempsTabScreen>
                         _editSeries(key, fallback, base);
                       },
                       onClose: () => setState(() => _seriesMenuOpen = false),
-                      onRefresh: demoOn ? null : _refreshFromVps,
+                      onRefresh: demoOn || !_showPortalRefresh
+                          ? null
+                          : () => unawaited(_refreshFromVps(userInitiated: true)),
                       refreshBusy: _vpsRefreshing,
+                      refreshLabel: _haEmbedded
+                          ? 'Refresh probes'
+                          : 'Refresh from online portal',
+                      refreshBusyLabel: _haEmbedded
+                          ? 'Refreshing probes...'
+                          : 'Refreshing online portal...',
                     ),
                   ),
                 ],

@@ -493,6 +493,8 @@ class EsphomeLink {
 
   /// Portal All Temps (integration probes). Only the HA panel link uses it.
   Future<Map<String, dynamic>?> fetchAllTemps({bool refresh = false}) async => null;
+
+  Future<bool> portalSignedIn() async => false;
   late final CookAlertCoordinator _cookAlertGate = CookAlertCoordinator(
     deliver: (alert) {
       if (cookAlert.value?.id != alert.id) cookAlert.value = alert;

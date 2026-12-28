@@ -35,6 +35,8 @@ class EsphomeLink {
 
   /// Portal All Temps (integration probes). Only the HA panel link uses it.
   Future<Map<String, dynamic>?> fetchAllTemps({bool refresh = false}) async => null;
+
+  Future<bool> portalSignedIn() async => false;
   final ValueNotifier<CommandPathSettings> commandPath =
       ValueNotifier(const CommandPathSettings());
   final ValueNotifier<CommandPathPrompt?> pathPrompt = ValueNotifier(null);

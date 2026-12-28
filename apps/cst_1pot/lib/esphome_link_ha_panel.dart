@@ -80,6 +80,18 @@ class EsphomeLink {
     } catch (_) {}
     return null;
   }
+
+  /// HA panel portal sign-in lives on the integration options, not Settings.
+  Future<bool> portalSignedIn() async {
+    try {
+      if (!_ws.isOpen) await _ws.connect();
+      final resp = await _ws.sendCommand('chain_smoker/portal_status');
+      final result = resp['result'];
+      return result is Map && result['has_session'] == true;
+    } catch (_) {
+      return false;
+    }
+  }
   final ValueNotifier<CommandPathSettings> commandPath =
       ValueNotifier(const CommandPathSettings());
   final ValueNotifier<CommandPathPrompt?> pathPrompt = ValueNotifier(null);

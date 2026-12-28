@@ -434,7 +434,9 @@ class CookGauge extends StatelessWidget {
                 left: cx - valueMaxW / 2 - 20,
                 width: valueMaxW + 40,
                 top: groupTop,
-                child: Center(child: group),
+                // The chamber reading sits on the dial. Let a swipe on that
+                // text reach the setpoint drag target underneath.
+                child: IgnorePointer(child: Center(child: group)),
               ),
               if (topBadge != null)
                 Positioned(
@@ -503,6 +505,7 @@ class _ArcSetpointDrag extends StatefulWidget {
 
 class _ArcSetpointDragState extends State<_ArcSetpointDrag> {
   double? _lastSent;
+  int? _pointer;
   var _panning = false;
 
   @override
@@ -511,28 +514,42 @@ class _ArcSetpointDragState extends State<_ArcSetpointDrag> {
         (widget.onDrag == null && widget.onDragEnd == null)) {
       return widget.child;
     }
-    return GestureDetector(
+    // Pointer events, not a pan gesture. iPad Safari and the HA iframe often
+    // cancel Flutter pan recognizers, so a swipe never changes the setpoint.
+    return Listener(
       behavior: HitTestBehavior.opaque,
-      onPanStart: (d) {
+      onPointerDown: (e) {
+        _pointer = e.pointer;
         _panning = true;
         _lastSent = null;
-        _handle(d.localPosition);
+        _handle(e.localPosition);
       },
-      onPanUpdate: (d) => _handle(d.localPosition),
-      onPanEnd: (_) {
-        if (!_panning) return;
-        _panning = false;
-        if (_lastSent != null) {
-          widget.onDragEnd?.call(_lastSent!);
-        }
-        _lastSent = null;
+      onPointerMove: (e) {
+        if (!_panning || e.pointer != _pointer) return;
+        _handle(e.localPosition);
       },
-      onPanCancel: () {
-        _panning = false;
-        _lastSent = null;
+      onPointerUp: (e) {
+        if (e.pointer != _pointer) return;
+        _finish(commit: true);
+      },
+      onPointerCancel: (e) {
+        if (e.pointer != _pointer) return;
+        // A cancelled touch still keeps the last dial value.
+        _finish(commit: true);
       },
       child: widget.child,
     );
+  }
+
+  void _finish({required bool commit}) {
+    if (!_panning) return;
+    _panning = false;
+    _pointer = null;
+    final sent = _lastSent;
+    _lastSent = null;
+    if (commit && sent != null) {
+      widget.onDragEnd?.call(sent);
+    }
   }
 
   void _handle(Offset local) {
@@ -544,7 +561,9 @@ class _ArcSetpointDragState extends State<_ArcSetpointDrag> {
       return;
     }
     _lastSent = v;
-    HapticFeedback.selectionClick();
+    try {
+      HapticFeedback.selectionClick();
+    } catch (_) {}
     widget.onDrag?.call(v);
   }
 }
