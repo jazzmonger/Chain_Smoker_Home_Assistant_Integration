@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+import mimetypes
 from pathlib import Path
 
 from homeassistant.components import frontend
@@ -79,6 +80,8 @@ async def async_register_panel(hass: HomeAssistant) -> None:
     panel_dir = Path(__file__).resolve().parent / "www" / "panel"
     try:
         if not store.get("panel_static_registered"):
+            # Local CanvasKit needs application/wasm. Some hosts omit the mapping.
+            mimetypes.add_type("application/wasm", ".wasm")
             await hass.http.async_register_static_paths(
                 [
                     StaticPathConfig(

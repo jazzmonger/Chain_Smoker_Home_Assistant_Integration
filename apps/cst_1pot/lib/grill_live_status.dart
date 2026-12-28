@@ -39,6 +39,15 @@ abstract final class GrillLiveStatus {
     return t.trim().toLowerCase().contains('sensor fault');
   }
 
+  /// True when the firepot probe is reporting a usable temperature.
+  /// The controller refuses to turn the firepot sensor on without this.
+  static bool firepotHasActualReading(double? firepotF) {
+    return firepotF != null &&
+        firepotF.isFinite &&
+        firepotF > 0 &&
+        firepotF < 1200;
+  }
+
   /// Live JSON uses chamber_f / firepot_f -1 when that probe is invalid.
   static bool liveChamberSensorOk(Map<String, dynamic> j) {
     final v = j['chamber_f'];

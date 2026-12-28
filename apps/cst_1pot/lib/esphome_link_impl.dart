@@ -21,6 +21,7 @@ import 'cook_alert_coordinator.dart';
 import 'cook_cmd_summary.dart';
 import 'phone_alerts.dart';
 import 'firmware_catalog.dart';
+import 'ha/ha_grill_list_row.dart';
 import 'ha/ha_integration_about.dart';
 import 'ble/ble_access.dart';
 import 'ble/ble_cook_bridge.dart';
@@ -72,6 +73,16 @@ class EsphomeLink {
 
   Future<PortalRecipeList> fetchHaRecipes() async =>
       const PortalRecipeList.signedOut();
+
+  Future<List<HaGrillListRow>> listGrills() async => const [];
+
+  Future<void> startHaPanel({required String entryId}) async {}
+
+  Future<void> removeGrill(String entryId) async {
+    throw UnsupportedError(
+      'removeGrill is only available on the Home Assistant panel',
+    );
+  }
 
   /// Portal Live names the header from the account. The phone ignores this.
   void notePortalDisplayName(String name) {}
@@ -482,6 +493,8 @@ class EsphomeLink {
 
   /// Portal All Temps (integration probes). Only the HA panel link uses it.
   Future<Map<String, dynamic>?> fetchAllTemps({bool refresh = false}) async => null;
+
+  Future<bool> portalSignedIn() async => false;
   late final CookAlertCoordinator _cookAlertGate = CookAlertCoordinator(
     deliver: (alert) {
       if (cookAlert.value?.id != alert.id) cookAlert.value = alert;
@@ -8639,6 +8652,10 @@ class EsphomeLink {
   }
 
   Future<void> setFirepotTc(bool on) async {
+    if (on &&
+        !GrillLiveStatus.firepotHasActualReading(state.value.firepotF)) {
+      return;
+    }
     final previous = state.value.firepotTc;
     try {
       await _withSmokerCommand(() async {

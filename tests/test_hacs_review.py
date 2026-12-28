@@ -21,6 +21,7 @@ MUTATING_WS = {
     "ws_portal_recipe_save",
     "ws_portal_recipe_duplicate",
     "ws_portal_recipe_delete",
+    "ws_remove_grill",
 }
 READ_ONLY_WS = {
     "ws_list_grills",
@@ -31,6 +32,7 @@ READ_ONLY_WS = {
     "ws_notify_settings_get",
     "ws_firmware_latest",
     "ws_all_temps",
+    "ws_temp_history",
     "ws_portal_status",
     "ws_integration_about",
 }
@@ -73,8 +75,16 @@ class HacsReviewTests(unittest.TestCase):
             "async_schedule_dashboard",
             "async_ensure_recipes_view",
             "DEFAULT_CREATE_DASHBOARD = True",
+            "async_install_dashboard",
+            "install_dashboard",
+            "_AdminUser",
+            "async_block_till_done",
+            "lovelace/dashboards/create",
+            "lovelace/config/save",
         ):
             self.assertNotIn(forbidden, blob, forbidden)
+        self.assertFalse((COMPONENT / "dashboard.py").exists())
+        self.assertFalse((COMPONENT / "dashboard_template.py").exists())
 
     def test_password_selectors_and_zeroconf_default(self) -> None:
         flow = (COMPONENT / "config_flow.py").read_text(encoding="utf-8")
@@ -109,7 +119,7 @@ class HacsReviewTests(unittest.TestCase):
         for name in READ_ONLY_WS:
             self.assertNotIn("require_admin", found[name], name)
 
-    def test_dashboard_template_uses_public_service_and_select(self) -> None:
+    def test_dashboard_yaml_uses_public_service_and_select(self) -> None:
         views = json.loads(
             (COMPONENT / "lovelace_reference_views.json").read_text(encoding="utf-8")
         )
@@ -118,14 +128,28 @@ class HacsReviewTests(unittest.TestCase):
         self.assertNotIn("script.chain_smoker_adjust_setpoint", blob)
         self.assertEqual(blob.count("chain_smoker.adjust_setpoint"), 2)
         self.assertIn("select.chain_smoker_ce9d64_dashboard_theme", blob)
-        template = (COMPONENT / "dashboard_template.py").read_text(encoding="utf-8")
-        theme_at = template.index("input_select.chain_smoker_")
-        prefix_at = template.index("REF_ENTITY_PREFIX, f\"chain_smoker_{hex_suffix}\"")
-        self.assertLess(theme_at, prefix_at)
+        self.assertIn("custom:gauge-card-pro", blob)
+        self.assertIn("custom:button-card", blob)
+        self.assertIn("card_mod", blob)
+        readme = (ROOT / "README.md").read_text(encoding="utf-8")
+        self.assertIn("```yaml", readme)
+        self.assertIn("custom:gauge-card-pro", readme)
+        self.assertIn("custom:button-card", readme)
+        self.assertIn("card-mod", readme)
+        self.assertIn("https://github.com/benjamin-dcs/gauge-card-pro", readme)
+        self.assertIn("https://github.com/custom-cards/button-card", readme)
+        self.assertIn("https://github.com/thomasloven/lovelace-card-mod", readme)
+        self.assertIn("Raw configuration editor", readme)
+        self.assertIn("ce9d64", readme)
+        self.assertIn("chain_smoker.adjust_setpoint", readme)
+        self.assertNotIn("chain_smoker.install_dashboard", readme)
+        component_readme = (COMPONENT / "README.md").read_text(encoding="utf-8")
+        self.assertNotIn("install_dashboard", component_readme)
+        self.assertIn("custom:gauge-card-pro", component_readme)
 
     def test_manifest_and_release_metadata(self) -> None:
         manifest = json.loads((COMPONENT / "manifest.json").read_text(encoding="utf-8"))
-        self.assertEqual(manifest["version"], "2.5.30")
+        self.assertEqual(manifest["version"], "2.5.34")
         self.assertNotIn("dependencies", manifest)
         self.assertNotIn("script", manifest["after_dependencies"])
         self.assertNotIn("input_select", manifest["after_dependencies"])
@@ -149,9 +173,24 @@ class HacsReviewTests(unittest.TestCase):
             encoding="utf-8"
         )
         self.assertIn('--base-href "/chain_smoker_panel/"', panel_script)
+        self.assertIn("--no-web-resources-cdn", panel_script)
+        self.assertIn("useLocalCanvasKit", panel_script)
+        self.assertIn("canvaskit/canvaskit.wasm", panel_script)
         self.assertIn("lib/ha_panel_main.dart", panel_script)
         self.assertIn("esphome_link_ha_panel.dart", panel_script)
         self.assertIn("build_id.txt", panel_script)
+        fonts = ROOT / "apps" / "cst_1pot" / "fonts"
+        self.assertTrue((fonts / "Roboto-Regular.ttf").is_file())
+        self.assertTrue((fonts / "Roboto-Medium.ttf").is_file())
+        self.assertTrue((fonts / "Roboto-Bold.ttf").is_file())
+        license_text = (fonts / "LICENSE.txt").read_text(encoding="utf-8")
+        self.assertIn("Apache License", license_text)
+        pubspec = (ROOT / "apps" / "cst_1pot" / "pubspec.yaml").read_text(encoding="utf-8")
+        self.assertIn("family: Roboto", pubspec)
+        self.assertIn("fonts/Roboto-Regular.ttf", pubspec)
+        panel_py = (COMPONENT / "panel.py").read_text(encoding="utf-8")
+        self.assertIn('mimetypes.add_type("application/wasm", ".wasm")', panel_py)
+        self.assertIn("PANEL_STATIC_URL", panel_py)
         self.assertTrue(
             (ROOT / "apps" / "cst_1pot" / "scripts" / "build-ha-panel-web.sh").stat().st_mode
             & 0o111
@@ -165,12 +204,15 @@ class HacsReviewTests(unittest.TestCase):
         self.assertEqual(strings, english)
         self.assertIn("signed_in", strings["entity"]["sensor"]["portal_account"]["state"])
         self.assertIn("dashboard_theme", strings["entity"]["select"])
-        self.assertIn("install_dashboard", strings["services"])
+        self.assertNotIn("install_dashboard", strings["services"])
         self.assertIn("adjust_setpoint", strings["services"])
+        self.assertNotIn("dashboard", strings.get("options", {}).get("step", {}))
         services = (COMPONENT / "services.yaml").read_text(encoding="utf-8")
         self.assertIn("adjust_setpoint:", services)
-        self.assertIn("install_dashboard:", services)
-        self.assertIn("integration: chain_smoker", services)
+        self.assertNotIn("install_dashboard:", services)
+        flow = (COMPONENT / "config_flow.py").read_text(encoding="utf-8")
+        self.assertNotIn("async_step_dashboard", flow)
+        self.assertNotIn("install_dashboard", flow)
 
 
 if __name__ == "__main__":

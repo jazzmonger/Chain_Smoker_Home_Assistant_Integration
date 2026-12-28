@@ -24,6 +24,7 @@ class HaPanelApp extends StatefulWidget {
     super.key,
     @visibleForTesting this.grillListForTest,
     @visibleForTesting this.startHaPanelForTest,
+    @visibleForTesting this.removeGrillForTest,
   });
 
   @visibleForTesting
@@ -31,6 +32,9 @@ class HaPanelApp extends StatefulWidget {
 
   @visibleForTesting
   final Future<void> Function(String entryId)? startHaPanelForTest;
+
+  @visibleForTesting
+  final Future<void> Function(String entryId)? removeGrillForTest;
 
   @override
   State<HaPanelApp> createState() => _HaPanelAppState();
@@ -76,6 +80,28 @@ class _HaPanelAppState extends State<HaPanelApp> {
     return _link.listGrills();
   }
 
+  Future<void> _removeGrill(String entryId) async {
+    final override = widget.removeGrillForTest;
+    if (override != null) {
+      await override(entryId);
+    } else {
+      await _link.removeGrill(entryId);
+    }
+    String? deviceId;
+    _entryByDeviceId.removeWhere((id, mapped) {
+      if (mapped != entryId) return false;
+      deviceId = id;
+      return true;
+    });
+    final removedId = deviceId;
+    if (removedId != null && removedId.isNotEmpty) {
+      await ControllerRegistry.instance.removeProfile(removedId);
+    }
+    if (_activeEntryId == entryId) {
+      _activeEntryId = null;
+    }
+  }
+
   Future<void> _startHaPanel(String entryId) async {
     final override = widget.startHaPanelForTest;
     if (override != null) {
@@ -115,9 +141,11 @@ class _HaPanelAppState extends State<HaPanelApp> {
 
   Future<void> _syncGrillRegistry(List<HaGrillListRow> grills) async {
     _entryByDeviceId.clear();
+    final keep = <String>[];
     for (final g in grills) {
       final deviceId = g.deviceId.trim().isNotEmpty ? g.deviceId.trim() : g.entryId;
       _entryByDeviceId[deviceId] = g.entryId;
+      keep.add(deviceId);
       await ControllerRegistry.instance.upsertProfile(
         ControllerProfile(
           deviceId: deviceId,
@@ -126,6 +154,9 @@ class _HaPanelAppState extends State<HaPanelApp> {
         ),
       );
     }
+    // Browser storage can still hold phone or portal controllers from an
+    // earlier session. The HA panel only keeps grills from list_grills.
+    await ControllerRegistry.instance.retainHaProfiles(keep);
   }
 
   Future<void> _pickGrill() async {
@@ -150,9 +181,12 @@ class _HaPanelAppState extends State<HaPanelApp> {
                 displayName: g.displayName,
                 connected: g.connected,
                 loaded: g.loaded,
+                canDelete: g.canRemove,
               ),
           ],
+          canDelete: grills.every((g) => g.canRemove),
           onPick: (id) => nav.pop(id),
+          onDelete: _removeGrill,
         ),
       ),
     );
@@ -171,6 +205,8 @@ class _HaPanelAppState extends State<HaPanelApp> {
       _initialTab = Uri.base.queryParameters['view'] == 'tuning' ? 4 : 0;
       final fromRoute = _entryIdFromRoute();
       if (fromRoute != null) {
+        final grills = await _fetchGrillList();
+        await _syncGrillRegistry(grills);
         await _startHaPanel(fromRoute);
       } else {
         final grills = await _fetchGrillList();
@@ -239,6 +275,7 @@ class _HaPanelAppState extends State<HaPanelApp> {
         debugShowCheckedModeBanner: false,
         theme: ThemeData(
           brightness: Brightness.dark,
+          fontFamily: 'Roboto',
           scaffoldBackgroundColor: CookTheme.bgTop,
         ),
         home: _error != null

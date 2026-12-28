@@ -62,6 +62,8 @@ class AllTempsSeriesMenuPanel extends StatelessWidget {
     this.onClose,
     this.onRefresh,
     this.refreshBusy = false,
+    this.refreshLabel = 'Refresh from online portal',
+    this.refreshBusyLabel = 'Refreshing online portal...',
   });
 
   final List<AllTempsPaletteRow> rows;
@@ -78,6 +80,8 @@ class AllTempsSeriesMenuPanel extends StatelessWidget {
   final VoidCallback? onClose;
   final VoidCallback? onRefresh;
   final bool refreshBusy;
+  final String refreshLabel;
+  final String refreshBusyLabel;
 
   static const _panelShadow = <BoxShadow>[
     BoxShadow(
@@ -175,9 +179,7 @@ class AllTempsSeriesMenuPanel extends StatelessWidget {
                       ),
                     _MenuRow(
                       key: const ValueKey<String>('refresh'),
-                      label: refreshBusy
-                          ? 'Refreshing online portal...'
-                          : 'Refresh from online portal',
+                      label: refreshBusy ? refreshBusyLabel : refreshLabel,
                       checked: false,
                       onPressed: refreshBusy ? null : onRefresh,
                     ),

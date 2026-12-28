@@ -38,7 +38,8 @@ The panel loads in a **same-origin** iframe under your HA URL. Flutter reads `ha
 
 | Type | Purpose |
 |------|---------|
-| `chain_smoker/list_grills` | Configured grills (`entry_id`, `display_name`, `connected`, …) |
+| `chain_smoker/list_grills` | Configured grills (`entry_id`, `display_name`, `connected`, …). `can_remove` is true for an administrator. |
+| `chain_smoker/remove_grill` | Remove one Chain Smoker config entry (`entry_id`). Administrator only. |
 | `chain_smoker/subscribe_live` | Stream `cst/live`-shaped JSON for one `entry_id` (immediate snapshot, then updates) |
 | `chain_smoker/unsubscribe_live` | Stop subscription (use the same `id` as subscribe) |
 | `chain_smoker/send_cmd` | Publish JSON to `cst/cmd` via the integration MQTT client (max **1280** bytes). Administrator only. |
@@ -154,20 +155,13 @@ JSON object. The firmware parses keys with simple string/number/bool extraction 
 
 ## Lovelace — per controller
 
-Setup does not create or edit a dashboard. An administrator installs one in either of these ways:
+The integration does not create or edit a dashboard. Copy the YAML from the repository [README](../../README.md#dashboard), create a dashboard, and paste it into the raw configuration editor. Replace `ce9d64` with this controller's hex suffix and replace the sample display name with the grill name.
 
-- **Settings → Devices & services → Chain Smoker → Configure → Lovelace dashboard**, then turn on **Install the sidebar dashboard now**.
-- Developer tools, or an automation, calling the admin-only service `chain_smoker.install_dashboard` (pass `entry_id` when more than one controller is configured).
+The layout needs [Gauge Card Pro](https://github.com/benjamin-dcs/gauge-card-pro) (`custom:gauge-card-pro`), [button-card](https://github.com/custom-cards/button-card) (`custom:button-card`), and [card-mod](https://github.com/thomasloven/lovelace-card-mod) (`card-mod`).
 
-That action uses Home Assistant's Lovelace websocket commands (`lovelace/dashboards/create` and `lovelace/config/save`). If a dashboard already exists at the controller url, it is left unchanged, including when a view was removed or the sidebar title was edited. Removing the config entry does not delete the dashboard.
+The views are **Control**, **Temps**, **Recipes**, and **Config**, using that controller's `chain_smoker_XXXXXX_*` entity ids. Set ± calls `chain_smoker.adjust_setpoint`. **Modern** / **Classic** follows `select.chain_smoker_XXXXXX_dashboard_theme` (default Modern). That select is an integration entity, not an `input_select` helper, and it does not change the Home Assistant theme.
 
-- **Title:** `CS-<smoker_display_name>` at the time you install it (for example `CS-Back Yard2`)
-- **URL:** `/cs-<hex>` (for example `/cs-ce9d64` for `cst1pot-ce9d64`)
-- **Icon:** `mdi:grill`
-
-The installed views are **Control**, **Temps**, **Recipes**, and **Config**, using that controller's `chain_smoker_XXXXXX_*` entity ids. Set ± calls `chain_smoker.adjust_setpoint`. **Modern** / **Classic** follows `select.chain_smoker_XXXXXX_dashboard_theme` (default Modern). That select is an integration entity, not an `input_select` helper, and it does not change the Home Assistant theme.
-
-User YAML dashboards such as **`chain-smoker`** and **`chain-smoker-technology`** are never modified.
+Dashboards you already created, including YAML dashboards such as **`chain-smoker`** and **`chain-smoker-technology`**, are left unchanged.
 
 ## Entities exposed
 
