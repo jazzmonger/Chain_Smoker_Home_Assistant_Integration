@@ -239,6 +239,7 @@ class _HaPanelAppState extends State<HaPanelApp> {
         debugShowCheckedModeBanner: false,
         theme: ThemeData(
           brightness: Brightness.dark,
+          fontFamily: 'Roboto',
           scaffoldBackgroundColor: CookTheme.bgTop,
         ),
         home: _error != null

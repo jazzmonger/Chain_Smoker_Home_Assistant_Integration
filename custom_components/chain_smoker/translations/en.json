@@ -43,19 +43,6 @@
   },
   "options": {
     "step": {
-      "init": {
-        "menu_options": {
-          "dashboard": "Lovelace dashboard",
-          "portal_account": "Portal account (Online recipes)"
-        }
-      },
-      "dashboard": {
-        "title": "Lovelace dashboard",
-        "description": "Installs a sidebar dashboard for this controller. If that dashboard already exists, it is left unchanged.",
-        "data": {
-          "install_dashboard": "Install the sidebar dashboard now"
-        }
-      },
       "portal_account": {
         "title": "Online portal account",
         "description": "Sign in with the same email and password as the Chain Smoker phone app. The portal session is stored in Home Assistant (password is not). Signed in: {signed_in}. Account: {email}.",
@@ -72,14 +59,7 @@
       "invalid_auth": "Invalid email or password.",
       "needs_verification": "Confirm your email on the portal, then try again.",
       "cannot_reach": "Could not reach the portal.",
-      "portal_error": "Portal sign-in failed.",
-      "missing_entities": "The grill entities are not ready yet. Try again in a moment.",
-      "unavailable": "Lovelace is not available, so the dashboard was not created.",
-      "save_failed": "The dashboard layout could not be saved. Try again."
-    },
-    "abort": {
-      "dashboard_installed": "Installed the sidebar dashboard at /{url_path}.",
-      "dashboard_exists": "A dashboard is already at /{url_path}. It was left unchanged."
+      "portal_error": "Portal sign-in failed."
     }
   },
   "services": {
@@ -94,16 +74,6 @@
         "direction": {
           "name": "Direction",
           "description": "up raises the setpoint by one step. down lowers it by one step."
-        }
-      }
-    },
-    "install_dashboard": {
-      "name": "Install dashboard",
-      "description": "Create this controller's sidebar dashboard if that url does not already exist. A dashboard that is already there is left unchanged.",
-      "fields": {
-        "entry_id": {
-          "name": "Controller",
-          "description": "Config entry to install a dashboard for. Optional when only one controller is set up."
         }
       }
     }

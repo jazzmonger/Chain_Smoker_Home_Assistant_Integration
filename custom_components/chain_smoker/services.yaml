@@ -14,12 +14,3 @@ adjust_setpoint:
             - up
             - down
       example: up
-
-install_dashboard:
-  fields:
-    entry_id:
-      required: false
-      selector:
-        config_entry:
-          integration: chain_smoker
-      example: abc123def456

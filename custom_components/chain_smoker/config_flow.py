@@ -335,52 +335,7 @@ class ChainSmokerOptionsFlow(config_entries.OptionsFlowWithConfigEntry):
     async def async_step_init(
         self, user_input: dict[str, Any] | None = None
     ) -> FlowResult:
-        return self.async_show_menu(
-            step_id="init",
-            menu_options=["dashboard", "portal_account"],
-        )
-
-    async def async_step_dashboard(
-        self, user_input: dict[str, Any] | None = None
-    ) -> FlowResult:
-        """Opt-in install. Never writes a dashboard that already exists."""
-        errors: dict[str, str] = {}
-        if user_input is not None:
-            kept = {
-                key: value
-                for key, value in self.config_entry.options.items()
-                if key != "create_dashboard"
-            }
-            if not user_input.get("install_dashboard"):
-                return self.async_create_entry(title="", data=kept)
-            from .dashboard import (
-                STATUS_CREATED,
-                STATUS_EXISTS,
-                async_install_dashboard,
-            )
-
-            result = await async_install_dashboard(self.hass, self.config_entry)
-            status = result["status"]
-            placeholders = {"url_path": result["url_path"]}
-            if status == STATUS_CREATED:
-                return self.async_abort(
-                    reason="dashboard_installed",
-                    description_placeholders=placeholders,
-                )
-            if status == STATUS_EXISTS:
-                return self.async_abort(
-                    reason="dashboard_exists",
-                    description_placeholders=placeholders,
-                )
-            errors["base"] = status
-        schema = vol.Schema(
-            {
-                vol.Optional("install_dashboard", default=False): bool,
-            }
-        )
-        return self.async_show_form(
-            step_id="dashboard", data_schema=schema, errors=errors
-        )
+        return await self.async_step_portal_account(user_input)
 
     async def async_step_portal_account(
         self, user_input: dict[str, Any] | None = None

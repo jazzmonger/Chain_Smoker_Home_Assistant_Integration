@@ -25,6 +25,7 @@ EOF
 
 flutter build web \
   --release \
+  --no-web-resources-cdn \
   -t lib/ha_panel_main.dart \
   --base-href "/chain_smoker_panel/"
 
@@ -70,6 +71,30 @@ _assert_ha_panel_no_tailscale_test_assets() {
   fi
 }
 _assert_ha_panel_no_tailscale_test_assets "$OUT"
+
+_assert_ha_panel_local_canvaskit() {
+  local panel="$1"
+  local bootstrap="$panel/flutter_bootstrap.js"
+  if [[ ! -f "$bootstrap" ]]; then
+    echo "HA panel is missing flutter_bootstrap.js" >&2
+    exit 1
+  fi
+  if [[ ! -f "$panel/canvaskit/canvaskit.js" || ! -f "$panel/canvaskit/canvaskit.wasm" ]]; then
+    echo "HA panel is missing bundled canvaskit/canvaskit.js or canvaskit.wasm" >&2
+    exit 1
+  fi
+  # The loader source still mentions the CDN URL as the fallback when
+  # useLocalCanvasKit is unset. The build config is what selects the bundled copy.
+  if ! grep -q '"useLocalCanvasKit":true' "$bootstrap"; then
+    echo "flutter_bootstrap.js does not set useLocalCanvasKit" >&2
+    exit 1
+  fi
+  if grep -q 'canvasKitBaseUrl:[[:space:]]*"https://www.gstatic.com' "$bootstrap"; then
+    echo "flutter_bootstrap.js still points canvasKitBaseUrl at gstatic.com" >&2
+    exit 1
+  fi
+}
+_assert_ha_panel_local_canvaskit "$OUT"
 
 BRAND_ICON="$REPO/custom_components/chain_smoker/brand/icon.png"
 if [[ -f "$BRAND_ICON" ]]; then

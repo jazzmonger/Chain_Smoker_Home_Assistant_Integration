@@ -48,7 +48,7 @@ MQTT_SUPERVISOR_INTERVAL_S = 5
 # Grill publishes cst/live about every 5s (see kLocalMqttLiveIntervalMs).
 LIVE_SNAPSHOT_MAX_AGE_S = 15
 
-# Dashboard theme select (Modern / Classic). Values match the Lovelace template.
+# Dashboard theme select (Modern / Classic). Values match the README dashboard YAML.
 DASHBOARD_THEME_MODERN = "Modern"
 DASHBOARD_THEME_CLASSIC = "Classic"
 DASHBOARD_THEME_OPTIONS = (DASHBOARD_THEME_MODERN, DASHBOARD_THEME_CLASSIC)
@@ -57,7 +57,6 @@ CONF_PORTAL_EMAIL = "portal_email"
 CONF_PORTAL_PASSWORD = "portal_password"
 CONF_PORTAL_URL = "portal_url"
 CONF_PORTAL_SIGN_OUT = "portal_sign_out"
-DASHBOARD_URL_PREFIX = "cs-"
 
 # Phone/command frame limit (2CPU UART path; see smoker-operation gospel).
 CMD_PAYLOAD_MAX_BYTES = 1280
