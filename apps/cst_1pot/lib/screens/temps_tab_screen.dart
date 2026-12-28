@@ -1265,7 +1265,6 @@ class _TempsTabScreenState extends State<TempsTabScreen>
     required bool Function(String key) listed,
     required double setF,
   }) {
-    final haPanel = widget.link.capabilities.embedded;
     final rows = <TempsListEntry>[];
     void add({
       required String key,
@@ -1313,7 +1312,7 @@ class _TempsTabScreenState extends State<TempsTabScreen>
     }
     for (var i = 0; i < controllerMeatProbeSlots.length; i++) {
       final key = controllerMeatProbeSlots[i].$1;
-      if (!haPanel && !_onPalette(key)) continue;
+      if (!_onPalette(key)) continue;
       add(
         key: key,
         name: _seriesLabel(key, controllerMeatProbeSlots[i].$2),
@@ -1536,13 +1535,12 @@ class _TempsTabScreenState extends State<TempsTabScreen>
                     }(),
                     () {
                       final haPanel = widget.link.capabilities.embedded;
-                      // HA panel: P1 to P4 always show, '--' when not connected.
+                      // Unchecked probes stay in the All Temps chooser only.
                       final slots = [
                         for (var i = 0;
                             i < controllerMeatProbeSlots.length;
                             i++)
-                          if (haPanel ||
-                              _onPalette(controllerMeatProbeSlots[i].$1))
+                          if (_onPalette(controllerMeatProbeSlots[i].$1))
                             (i, controllerMeatProbeSlots[i]),
                       ];
                       if (slots.isEmpty) return const SizedBox.shrink();
