@@ -769,6 +769,7 @@ class _HomeScreenState extends State<HomeScreen> {
                                 return const SizedBox.shrink();
                               }
                               return CookChamberGraph(
+                            key: const ValueKey('control-chamber-graph'),
                             history: hist,
                             fitFullHistoryOnDoubleTap: true,
                             titleRowOffsetY: -8,

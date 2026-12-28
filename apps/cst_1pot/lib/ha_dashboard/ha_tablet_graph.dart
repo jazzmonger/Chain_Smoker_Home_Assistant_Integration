@@ -3,6 +3,8 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 
 import '../temp_history.dart';
+import '../temp_units.dart';
+import '../widgets/graph_scrub.dart';
 import 'ha_tablet_theme.dart';
 
 class HaTabletGraphSeries {
@@ -10,6 +12,7 @@ class HaTabletGraphSeries {
     required this.id,
     required this.history,
     required this.color,
+    this.label,
     this.rightAxis = false,
     this.dashed = false,
   });
@@ -17,32 +20,97 @@ class HaTabletGraphSeries {
   final String id;
   final TempHistory history;
   final Color color;
+  final String? label;
   final bool rightAxis;
   final bool dashed;
+
+  String get displayLabel {
+    final named = label?.trim();
+    if (named != null && named.isNotEmpty) return named;
+    return id;
+  }
 }
 
 /// Dual-axis cook chart: left °F for chamber/set/probes, right °F for firepot.
-class HaTabletGraph extends StatelessWidget {
+class HaTabletGraph extends StatefulWidget {
   const HaTabletGraph({
     super.key,
     required this.series,
     required this.window,
     this.elapsedOrigin,
+    this.unitsFahrenheit = true,
   });
 
   final List<HaTabletGraphSeries> series;
   final Duration window;
   final DateTime? elapsedOrigin;
+  final bool unitsFahrenheit;
+
+  static const plotLeft = 36.0;
+  static const plotRight = 36.0;
+
+  @override
+  State<HaTabletGraph> createState() => _HaTabletGraphState();
+}
+
+class _HaTabletGraphState extends State<HaTabletGraph> {
+  double? _scrubFrac;
+
+  @override
+  void didUpdateWidget(covariant HaTabletGraph oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.window != widget.window) {
+      _scrubFrac = null;
+    }
+  }
+
+  String? _scrubSemantics() {
+    final frac = _scrubFrac;
+    if (frac == null) return null;
+    final end = DateTime.now();
+    final start = end.subtract(widget.window);
+    final inspectTime = GraphScrub.inspectTime(
+      axisOrigin: start,
+      window: widget.window,
+      scrubFrac: frac,
+      newest: null,
+    );
+    final tags = <String>[
+      for (final s in widget.series)
+        if (s.history.valueAtTime(inspectTime) != null)
+          GraphScrub.valueTag(
+            s.displayLabel,
+            TempUnits.format(
+              s.history.valueAtTime(inspectTime)!,
+              widget.unitsFahrenheit,
+              includeUnit: true,
+            ),
+          ),
+    ];
+    return 'Scrub crosshair ${GraphScrub.formatInspectTime(inspectTime)} ${tags.join(' ')}';
+  }
 
   @override
   Widget build(BuildContext context) {
-    return CustomPaint(
-      painter: _HaTabletGraphPainter(
-        series: series,
-        window: window,
-        elapsedOrigin: elapsedOrigin,
+    return Semantics(
+      label: _scrubSemantics() ?? 'Control temperature graph',
+      child: GraphScrubListener(
+        plotLeft: HaTabletGraph.plotLeft,
+        plotRightInset: HaTabletGraph.plotRight,
+        onScrubFrac: (frac) => setState(() => _scrubFrac = frac),
+        onClear: () => setState(() => _scrubFrac = null),
+        child: CustomPaint(
+          painter: _HaTabletGraphPainter(
+            series: widget.series,
+            window: widget.window,
+            elapsedOrigin: widget.elapsedOrigin,
+            unitsFahrenheit: widget.unitsFahrenheit,
+            scrubFrac: _scrubFrac,
+            scaler: MediaQuery.textScalerOf(context),
+          ),
+          child: const SizedBox.expand(),
+        ),
       ),
-      child: const SizedBox.expand(),
     );
   }
 }
@@ -52,16 +120,22 @@ class _HaTabletGraphPainter extends CustomPainter {
     required this.series,
     required this.window,
     required this.elapsedOrigin,
+    required this.unitsFahrenheit,
+    required this.scrubFrac,
+    required this.scaler,
   });
 
   final List<HaTabletGraphSeries> series;
   final Duration window;
   final DateTime? elapsedOrigin;
+  final bool unitsFahrenheit;
+  final double? scrubFrac;
+  final TextScaler scaler;
 
   @override
   void paint(Canvas canvas, Size size) {
-    const leftPad = 36.0;
-    const rightPad = 36.0;
+    const leftPad = HaTabletGraph.plotLeft;
+    const rightPad = HaTabletGraph.plotRight;
     const topPad = 20.0;
     const botPad = 22.0;
     final plot = Rect.fromLTRB(
@@ -105,10 +179,7 @@ class _HaTabletGraphPainter extends CustomPainter {
       fontSize: 10,
       fontWeight: FontWeight.w600,
     );
-    final timeStyle = const TextStyle(
-      color: HaTabletTheme.muted,
-      fontSize: 10,
-    );
+    final timeStyle = const TextStyle(color: HaTabletTheme.muted, fontSize: 10);
 
     for (var i = 0; i <= 5; i++) {
       final t = i / 5;
@@ -130,9 +201,9 @@ class _HaTabletGraphPainter extends CustomPainter {
       final t = i / 6;
       final x = plot.left + plot.width * t;
       canvas.drawLine(Offset(x, plot.top), Offset(x, plot.bottom), grid);
-      final at = start.add(Duration(
-        milliseconds: (window.inMilliseconds * t).round(),
-      ));
+      final at = start.add(
+        Duration(milliseconds: (window.inMilliseconds * t).round()),
+      );
       final label = elapsedOrigin != null
           ? _elapsedLabel(at.difference(origin), window)
           : _agoLabel(end.difference(at), window);
@@ -153,6 +224,74 @@ class _HaTabletGraphPainter extends CustomPainter {
         s.rightAxis ? rightMax : leftMax,
       );
     }
+
+    final newest = _newestSample(start, end);
+    final newestFromLeft = newest == null
+        ? null
+        : (newest.difference(start).inMilliseconds /
+                  math.max(window.inMilliseconds, 1))
+              .clamp(0.0, 1.0);
+    final scrubX = GraphScrub.scrubX(
+      plot: plot,
+      scrubFrac: scrubFrac,
+      newestFromLeft: newestFromLeft,
+    );
+    final inspectTime = GraphScrub.inspectTime(
+      axisOrigin: start,
+      window: window,
+      scrubFrac: scrubFrac,
+      newest: newest,
+    );
+
+    final hits = <GraphScrubHit>[];
+    for (final s in series) {
+      final v = s.history.valueAtTime(inspectTime);
+      if (v == null) continue;
+      final minV = s.rightAxis ? rightMin : leftMin;
+      final maxV = s.rightAxis ? rightMax : leftMax;
+      if (maxV <= minV) continue;
+      final y =
+          plot.bottom -
+          plot.height * ((v - minV) / (maxV - minV)).clamp(0.0, 1.0);
+      hits.add(
+        GraphScrubHit(
+          color: s.color,
+          tempF: v,
+          anchorY: y,
+          text: GraphScrub.valueTag(
+            s.displayLabel,
+            TempUnits.format(v, unitsFahrenheit, includeUnit: true),
+          ),
+        ),
+      );
+    }
+
+    paintGraphScrubOverlay(
+      canvas: canvas,
+      plot: plot,
+      scrubX: scrubX,
+      active: scrubFrac != null,
+      inspectTime: inspectTime,
+      hits: hits,
+      scaler: scaler,
+      timeStyle: const TextStyle(
+        color: HaTabletTheme.fg,
+        fontSize: 8,
+        fontWeight: FontWeight.w600,
+      ),
+      labelFill: HaTabletTheme.card,
+    );
+  }
+
+  DateTime? _newestSample(DateTime start, DateTime end) {
+    DateTime? newest;
+    for (final s in series) {
+      for (final sample in s.history.samples) {
+        if (sample.at.isBefore(start) || sample.at.isAfter(end)) continue;
+        if (newest == null || sample.at.isAfter(newest)) newest = sample.at;
+      }
+    }
+    return newest;
   }
 
   void _drawSeries(
@@ -169,9 +308,9 @@ class _HaTabletGraphPainter extends CustomPainter {
     final buckets = <int, List<double>>{};
     for (final sample in series.history.samples) {
       if (sample.at.isBefore(start) || sample.at.isAfter(end)) continue;
-      final x = plot.left +
-          plot.width *
-              (sample.at.difference(start).inMilliseconds / spanMs);
+      final x =
+          plot.left +
+          plot.width * (sample.at.difference(start).inMilliseconds / spanMs);
       buckets.putIfAbsent(x.round(), () => <double>[]).add(sample.f);
     }
     if (buckets.isEmpty) return;
@@ -181,7 +320,8 @@ class _HaTabletGraphPainter extends CustomPainter {
     for (var i = 0; i < xs.length; i++) {
       final vals = buckets[xs[i]]!;
       final avg = vals.reduce((a, b) => a + b) / vals.length;
-      final y = plot.bottom -
+      final y =
+          plot.bottom -
           plot.height * ((avg - minV) / (maxV - minV)).clamp(0.0, 1.0);
       final pt = Offset(xs[i].toDouble(), y);
       if (i == 0) {
