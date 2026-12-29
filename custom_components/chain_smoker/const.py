@@ -69,3 +69,6 @@ PORTAL_RECIPES_PANEL_MIN_INTERVAL_S = 45
 PANEL_STATIC_URL = "/chain_smoker_panel"
 PANEL_FRONTEND_PATH = "chain-smoker"
 PANEL_TUNING_FRONTEND_PATH = "chain-smoker-tuning"
+
+# Lovelace dashboard strategy module (Community dashboards, HA 2026.5+).
+STRATEGY_STATIC_URL = "/chain_smoker_frontend"
