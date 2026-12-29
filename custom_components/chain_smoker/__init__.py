@@ -144,6 +144,18 @@ async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
             await coordinator.mqtt.stop()
     if unload_ok := await hass.config_entries.async_unload_platforms(entry, PLATFORMS):
         hass.data[DOMAIN].pop(entry.entry_id, None)
-    if not hass.config_entries.async_entries(DOMAIN):
+    # The entry being unloaded is still listed until unload finishes.
+    remaining = [
+        other
+        for other in hass.config_entries.async_entries(DOMAIN)
+        if other.entry_id != entry.entry_id
+    ]
+    if not remaining:
         await async_unregister_panel(hass)
     return unload_ok
+
+
+async def async_remove_entry(hass: HomeAssistant, entry: ConfigEntry) -> None:
+    """Drop the sidebar panel when the last Chain Smoker entry is deleted."""
+    if not hass.config_entries.async_entries(DOMAIN):
+        await async_unregister_panel(hass)

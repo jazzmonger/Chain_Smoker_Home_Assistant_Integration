@@ -33,9 +33,17 @@ def _read_panel_build_id(panel_dir: Path) -> str:
 
 
 def _sidebar_panel_registered(hass: HomeAssistant, url_path: str) -> bool:
-    """True when the frontend has a panel at url_path (removal of a missing one warns)."""
+    """True when the frontend currently has a panel at url_path."""
+    exists = getattr(frontend, "async_panel_exists", None)
+    if callable(exists):
+        return bool(exists(hass, url_path))
     panels = hass.data.get(getattr(frontend, "DATA_PANELS", "frontend_panels"))
     return isinstance(panels, dict) and url_path in panels
+
+
+def _remove_sidebar_panel(hass: HomeAssistant, url_path: str) -> None:
+    """Remove a sidebar panel if it is present. Missing panels are ignored."""
+    frontend.async_remove_panel(hass, url_path, warn_if_unknown=False)
 
 
 def _remove_tuning_sidebar_panel(hass: HomeAssistant) -> None:
@@ -46,7 +54,7 @@ def _remove_tuning_sidebar_panel(hass: HomeAssistant) -> None:
         store["tuning_panel_registered"] = False
         return
     try:
-        frontend.async_remove_panel(hass, PANEL_TUNING_FRONTEND_PATH)
+        _remove_sidebar_panel(hass, PANEL_TUNING_FRONTEND_PATH)
         if had:
             _LOGGER.info("Removed retired Chain Smoker Tuning sidebar panel")
     except Exception:
@@ -66,8 +74,12 @@ async def async_register_panel(hass: HomeAssistant) -> None:
     """Expose /chain_smoker_panel static files and a sidebar iframe panel."""
     store = hass.data.setdefault(DOMAIN, {})
     _remove_tuning_sidebar_panel(hass)
-    if store.get("panel_registered"):
+    # Guard on the live frontend panel, not a stale hass.data flag. After the
+    # last entry is removed the flag can be wrong, and re-adding must register.
+    if _sidebar_panel_registered(hass, PANEL_FRONTEND_PATH):
+        store["panel_registered"] = True
         return
+    store["panel_registered"] = False
     if not hass.config_entries.async_entries(DOMAIN):
         return
     if not await _panel_available(hass):
@@ -123,12 +135,11 @@ async def async_register_panel(hass: HomeAssistant) -> None:
 
 
 async def async_unregister_panel(hass: HomeAssistant) -> None:
-    store = hass.data.get(DOMAIN, {})
+    """Remove the Chain Smoker sidebar panel and clear the registered flag."""
+    store = hass.data.setdefault(DOMAIN, {})
     _remove_tuning_sidebar_panel(hass)
-    if not store.get("panel_registered"):
-        return
     try:
-        frontend.async_remove_panel(hass, PANEL_FRONTEND_PATH)
+        _remove_sidebar_panel(hass, PANEL_FRONTEND_PATH)
     except Exception:
         _LOGGER.exception(
             "Chain Smoker sidebar panel failed to unregister; "
