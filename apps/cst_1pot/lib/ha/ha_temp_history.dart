@@ -1,7 +1,11 @@
+import '../setpoint_history.dart';
+
 /// Merge portal All Temps with the integration coordinator history buffer.
 ///
 /// Portal points stay when present. Coordinator points fill gaps the portal
 /// did not send, including a panel reload while the portal is signed out.
+/// One timestamp keeps one value: the portal sample wins when both sources
+/// land on the same millisecond.
 Map<String, dynamic>? mergeHaTempHistory({
   Map<String, dynamic>? portal,
   Map<String, dynamic>? history,
@@ -17,7 +21,11 @@ Map<String, dynamic>? mergeHaTempHistory({
   if (deviceId.isNotEmpty) out['device_id'] = deviceId;
 
   for (final key in ['chamber_points', 'setpoint_points', 'firepot_points']) {
-    out[key] = _mergePointLists(portal?[key], history?[key]);
+    out[key] = _mergePointLists(
+      portal?[key],
+      history?[key],
+      setpoint: key == 'setpoint_points',
+    );
   }
 
   final local = <String, dynamic>{};
@@ -38,9 +46,13 @@ Map<String, dynamic>? mergeHaTempHistory({
   return out;
 }
 
-List<dynamic> _mergePointLists(Object? primary, Object? extra) {
+List<dynamic> _mergePointLists(
+  Object? primary,
+  Object? extra, {
+  bool setpoint = false,
+}) {
   final out = <dynamic>[];
-  final seen = <String>{};
+  final seen = <int>{};
   void addAll(Object? raw) {
     if (raw is! List) return;
     for (final pt in raw) {
@@ -48,8 +60,10 @@ List<dynamic> _mergePointLists(Object? primary, Object? extra) {
       final ms = pt[0];
       final temp = pt[1];
       if (ms is! num || temp is! num) continue;
-      final stamp = '${ms.round()}:${temp.toStringAsFixed(2)}';
-      if (!seen.add(stamp)) continue;
+      if (setpoint && !isValidCookSetpointF(temp)) continue;
+      if (!setpoint && (!temp.toDouble().isFinite)) continue;
+      final at = ms.round();
+      if (!seen.add(at)) continue;
       out.add(<num>[ms, temp]);
     }
   }
@@ -61,5 +75,18 @@ List<dynamic> _mergePointLists(Object? primary, Object? extra) {
     final bm = b is List && b.isNotEmpty && b[0] is num ? (b[0] as num) : 0;
     return am.compareTo(bm);
   });
-  return out;
+  if (!setpoint) return out;
+  final cleaned = sanitizeSetpointSamples([
+    for (final pt in out)
+      if (pt is List && pt.length >= 2 && pt[0] is num && pt[1] is num)
+        (
+          at: DateTime.fromMillisecondsSinceEpoch((pt[0] as num).round(),
+              isUtc: true),
+          f: (pt[1] as num).toDouble(),
+        ),
+  ]);
+  return [
+    for (final s in cleaned)
+      <num>[s.at.millisecondsSinceEpoch, s.f],
+  ];
 }

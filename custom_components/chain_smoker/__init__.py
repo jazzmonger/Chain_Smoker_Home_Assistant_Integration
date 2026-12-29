@@ -21,6 +21,7 @@ from .const import (
 )
 from .coordinator import ChainSmokerCoordinator
 from .mqtt_client import ChainSmokerMqttClient
+from .frontend import async_register_frontend
 from .panel import async_register_panel, async_unregister_panel
 from .ws_api import async_setup as async_setup_ws_api
 from .registry import (
@@ -59,6 +60,7 @@ async def async_setup(hass: HomeAssistant, config: dict) -> bool:
         await async_get_alerts_store(hass)
 
     hass.async_create_background_task(_load_alerts(), "chain_smoker_alerts_store")
+    await async_register_frontend(hass)
     await async_register_panel(hass)
     return True
 
@@ -124,6 +126,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
     async_migrate_entity_ids(hass, entry)
     async_cleanup_leftover_devices(hass, entry)
+    await async_register_frontend(hass)
     await async_register_panel(hass)
     return True
 

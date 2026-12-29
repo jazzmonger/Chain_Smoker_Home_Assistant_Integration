@@ -64,6 +64,34 @@ class TempHistoryBufferTests(unittest.TestCase):
         self.assertEqual(len(payload["chamber_points"]), 1)
         self.assertEqual(payload["chamber_points"][0][1], 190.0)
 
+    def test_skips_invalid_and_transient_setpoint_samples(self) -> None:
+        buf = TempHistoryBuffer()
+        now = int(time.time() * 1000)
+        buf.record({"chamber_f": 250.0, "setpoint_f": 265}, at_ms=now - 20_000)
+        buf.record({"chamber_f": 251.0, "setpoint_f": 0}, at_ms=now - 15_000)
+        buf.record({"chamber_f": 252.0, "setpoint_f": None}, at_ms=now - 10_000)
+        buf.record({"chamber_f": 253.0}, at_ms=now - 8_000)
+        buf.record({"chamber_f": 254.0, "setpoint_f": 225}, at_ms=now - 5_000)
+        buf.record({"chamber_f": 255.0, "setpoint_f": 265}, at_ms=now)
+        payload = buf.payload("grill-1")
+        values = [pt[1] for pt in payload["setpoint_points"]]
+        self.assertEqual(values, [265, 265])
+        self.assertNotIn(0, values)
+        self.assertNotIn(225, values)
+
+    def test_keeps_a_real_setpoint_step(self) -> None:
+        buf = TempHistoryBuffer()
+        now = int(time.time() * 1000)
+        buf.record({"setpoint_f": 225}, at_ms=now - 15_000)
+        buf.record({"setpoint_f": 225}, at_ms=now - 10_000)
+        buf.record({"setpoint_f": 265}, at_ms=now - 5_000)
+        buf.record({"setpoint_f": 265}, at_ms=now)
+        payload = buf.payload("grill-1")
+        self.assertEqual(
+            [pt[1] for pt in payload["setpoint_points"]],
+            [225, 225, 265, 265],
+        )
+
     def test_websocket_command_is_registered(self) -> None:
         from pathlib import Path
 

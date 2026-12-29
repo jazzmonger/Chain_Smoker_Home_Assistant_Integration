@@ -18,6 +18,7 @@ import '../esphome_link.dart';
 import '../notification_choices.dart';
 import '../phone_alerts.dart';
 import '../push_notify.dart';
+import '../setpoint_history.dart';
 import '../temp_history.dart';
 import '../temp_units.dart';
 import '../temps_series_look.dart';
@@ -284,7 +285,7 @@ class _TempsTabScreenState extends State<TempsTabScreen>
       if (!_localCoreTempsLive && s.chamberF == null && widget.vpsSync.chamberF != null) {
         _chamber.push(widget.vpsSync.chamberF);
       }
-      if (s.chamberF == null && widget.vpsSync.setpointF != null) {
+      if (s.chamberF == null && isValidCookSetpointF(widget.vpsSync.setpointF)) {
         _setHist.push(widget.vpsSync.setpointF);
       }
       if (!_localCoreTempsLive &&
@@ -579,7 +580,13 @@ class _TempsTabScreenState extends State<TempsTabScreen>
     final s = widget.link.state.value;
     _chamber.push(s.chamberF);
     _firepot.push(s.firepotF);
-    _setHist.push(s.setpointF);
+    _setHist.push(
+      liveSetpointSampleF(
+        grillDataLive: s.grillDataLive,
+        live: widget.link.latestLive,
+        fallbackF: s.setpointF,
+      ),
+    );
     for (final e in catalog) {
       if (e.kind != AllTempsSeriesKind.localProbe &&
           e.kind != AllTempsSeriesKind.cloudProbe) {
@@ -1358,9 +1365,7 @@ class _TempsTabScreenState extends State<TempsTabScreen>
             includeFirepot: showFirepot,
           );
     final catalog = _withSelectedProbes(liveCatalog);
-    final plotEntries = catalog
-        .where((e) => e.kind != AllTempsSeriesKind.setpoint)
-        .toList();
+    final plotEntries = catalog.toList();
     final menuRows = [
       for (final row in buildAllTempsMenuRows(
         catalog: liveCatalog,
@@ -1418,6 +1423,8 @@ class _TempsTabScreenState extends State<TempsTabScreen>
               demoOn,
             ),
             enabled: _lineEnabled(historyKeyForCatalogEntry(plotEntries[i])),
+            dashed: plotEntries[i].kind == AllTempsSeriesKind.setpoint,
+            step: plotEntries[i].kind == AllTempsSeriesKind.setpoint,
             rightAxis: _view == _TempsView.all &&
                 plotEntries[i].kind == AllTempsSeriesKind.firepot,
           ),
@@ -1425,6 +1432,8 @@ class _TempsTabScreenState extends State<TempsTabScreen>
     final showSetLine = _seriesInView(AllTempsSeriesKind.setpoint) &&
         _onPalette('set') &&
         _lineEnabled('set');
+    final setHist = _historyForKey('set', demoOn);
+    final setHasHistory = setHist.samples.isNotEmpty;
     final String plotTitle = switch (_view) {
       _TempsView.all => 'CHAMBER & PROBES',
       _TempsView.cook => 'CHAMBER',
@@ -1648,7 +1657,8 @@ class _TempsTabScreenState extends State<TempsTabScreen>
                           series: graphSeries,
                           window: _window,
                           unitsFahrenheit: s.unitsFahrenheit,
-                          setpointF: showSetLine ? setF : null,
+                          setpointF:
+                              showSetLine && !setHasHistory ? setF : null,
                           elapsedOrigin:
                               demoOn ? widget.demo.cookStartedAt : null,
                           plotTitle: plotTitle,

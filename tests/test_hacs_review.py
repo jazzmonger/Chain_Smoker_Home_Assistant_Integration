@@ -81,8 +81,18 @@ class HacsReviewTests(unittest.TestCase):
             "async_block_till_done",
             "lovelace/dashboards/create",
             "lovelace/config/save",
+            "lovelace/dashboards/list",
+            "lovelace/config",
         ):
             self.assertNotIn(forbidden, blob, forbidden)
+        frontend_py = (COMPONENT / "frontend.py").read_text(encoding="utf-8")
+        self.assertNotIn("lovelace/", frontend_py)
+        self.assertNotIn("async_block_till_done", frontend_py)
+        strategy_js = (
+            COMPONENT / "frontend" / "chain-smoker-strategy.js"
+        ).read_text(encoding="utf-8")
+        self.assertNotIn("lovelace/dashboards/create", strategy_js)
+        self.assertNotIn("lovelace/config/save", strategy_js)
         self.assertFalse((COMPONENT / "dashboard.py").exists())
         self.assertFalse((COMPONENT / "dashboard_template.py").exists())
 
@@ -143,14 +153,21 @@ class HacsReviewTests(unittest.TestCase):
         self.assertIn("ce9d64", readme)
         self.assertIn("chain_smoker.adjust_setpoint", readme)
         self.assertNotIn("chain_smoker.install_dashboard", readme)
+        self.assertIn("Community dashboards", readme)
+        self.assertIn("custom:chain-smoker", readme)
+        self.assertIn("Settings → Dashboards → Add dashboard", readme)
         component_readme = (COMPONENT / "README.md").read_text(encoding="utf-8")
         self.assertNotIn("install_dashboard", component_readme)
         self.assertIn("custom:gauge-card-pro", component_readme)
+        self.assertIn("Community dashboards", component_readme)
+        self.assertIn("custom:chain-smoker", component_readme)
 
     def test_manifest_and_release_metadata(self) -> None:
         manifest = json.loads((COMPONENT / "manifest.json").read_text(encoding="utf-8"))
-        self.assertEqual(manifest["version"], "2.5.35")
+        self.assertEqual(manifest["version"], "2.5.37")
         self.assertNotIn("dependencies", manifest)
+        self.assertIn("frontend", manifest["after_dependencies"])
+        self.assertIn("http", manifest["after_dependencies"])
         self.assertNotIn("script", manifest["after_dependencies"])
         self.assertNotIn("input_select", manifest["after_dependencies"])
         hacs = json.loads((ROOT / "hacs.json").read_text(encoding="utf-8"))

@@ -89,21 +89,52 @@ switch.chain_smoker_<hex>_system_on_off
 - Chamber and firepot temperature, setpoint, cook mode, P-level, and Go.
 - Fan, auger, and hotrod state, plus lighting, relight, prime, and connection sensors.
 - A **Chain Smoker** sidebar panel (the cook UI) when at least one controller is configured. Commands go through Home Assistant's WebSocket, including over Nabu Casa, without opening port 1883 to the browser. An administrator can delete a controller from the **Choose controller** screen.
-- An optional Lovelace dashboard you create yourself from the YAML below. The integration does not create or edit dashboards. Dashboards you already added stay as they are.
+- An optional Lovelace dashboard. On Home Assistant 2026.5 or newer, add it in one click from **Community dashboards**. The integration does not create or edit dashboards. Dashboards you already added stay as they are.
 
-Recipes on that dashboard YAML are a snapshot. Start, change, and skip a cook from the sidebar panel or from the entities.
+Start, change, and skip a cook from the sidebar panel or from the entities.
 
 ## Dashboard
 
-The integration does not install a Lovelace dashboard. Create one and paste the YAML into the raw configuration editor.
+The integration registers a custom dashboard strategy. It does not create or edit dashboards.
 
-This layout needs three custom cards:
+### One click (Home Assistant 2026.5 or newer)
 
-- [Gauge Card Pro](https://github.com/benjamin-dcs/gauge-card-pro) (`custom:gauge-card-pro`)
-- [button-card](https://github.com/custom-cards/button-card) (`custom:button-card`)
-- [card-mod](https://github.com/thomasloven/lovelace-card-mod) (`card-mod`)
+1. Restart Home Assistant after installing or updating Chain Smoker, then reload the frontend.
+2. Open **Settings → Dashboards → Add dashboard**.
+3. Under **Community dashboards**, choose **Chain Smoker**.
+4. Confirm the title and URL, then create the dashboard.
 
-Install those from HACS or the Marketplace, then reload the frontend.
+The strategy finds every Chain Smoker controller from the device and entity registries, so entity ids do not need editing. One controller gets **Control**, **Temps**, **Recipes**, and **Config**. Two or more controllers get that set of views for each grill.
+
+[Gauge Card Pro](https://github.com/benjamin-dcs/gauge-card-pro) (`custom:gauge-card-pro`), [button-card](https://github.com/custom-cards/button-card) (`custom:button-card`), and [card-mod](https://github.com/thomasloven/lovelace-card-mod) (`card-mod`) are optional. When those cards are loaded, the strategy uses them. When they are not loaded, it uses built-in gauge, tile, entities, and history-graph cards, so the dashboard never shows a missing custom-element error.
+
+You can also point a dashboard at the strategy in YAML:
+
+```yaml
+strategy:
+  type: custom:chain-smoker
+```
+
+Optional strategy options:
+
+| Option | Meaning |
+|--------|---------|
+| `title` | Dashboard title. Default `Chain Smoker`. |
+| `device_id` | Limit the dashboard to one smoker. Accepts the Home Assistant device registry id, the controller `device_id` (for example `cst1pot-ce9d64`), or the 6-character hex suffix. |
+
+```yaml
+strategy:
+  type: custom:chain-smoker
+  device_id: ce9d64
+```
+
+If no Chain Smoker entities exist, the strategy returns one view that explains how to add the integration.
+
+### Manual YAML (older Home Assistant)
+
+On Home Assistant before 2026.5, create a dashboard and paste the YAML into the raw configuration editor.
+
+The sample layout uses the three optional custom cards listed above. Install those from HACS or the Marketplace if you want that styling, then reload the frontend.
 
 1. Open **Settings → Dashboards → Add dashboard → New dashboard from scratch**.
 2. Give it a title such as `CS-Back Yard2` and a URL that contains a hyphen, for example `cs-ce9d64`.
