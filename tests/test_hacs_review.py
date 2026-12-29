@@ -167,7 +167,7 @@ class HacsReviewTests(unittest.TestCase):
 
     def test_manifest_and_release_metadata(self) -> None:
         manifest = json.loads((COMPONENT / "manifest.json").read_text(encoding="utf-8"))
-        self.assertEqual(manifest["version"], "2.5.38")
+        self.assertEqual(manifest["version"], "2.5.39")
         self.assertNotIn("dependencies", manifest)
         self.assertIn("frontend", manifest["after_dependencies"])
         self.assertIn("http", manifest["after_dependencies"])

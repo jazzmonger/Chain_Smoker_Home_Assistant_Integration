@@ -68,9 +68,9 @@ Restart Home Assistant, then add the integration.
 - **MQTT port:** 1883. Plain TCP. Leave TLS off.
 - **Username / password:** `chainsmoker` / `smokestuff`.
 
-The config flow connects, reads the retained `cst/live` snapshot, and uses `device_id` as the unique id.
+The config flow connects, reads the retained `cst/live` snapshot, and uses `device_id` as the unique id (`cst1pot-` plus the last six hex digits of the radio MAC).
 
-Controllers advertise `_cst1pot._tcp`. Discovery confirms the host. Cook control still uses MQTT on port 1883.
+Controllers advertise `_cst1pot._tcp`. Discovery uses TXT `id` when present, otherwise the MAC hostname (`cst1pot-ce9d64.local`). Cook control still uses MQTT on port 1883.
 
 Each controller gets its own entity ids:
 
