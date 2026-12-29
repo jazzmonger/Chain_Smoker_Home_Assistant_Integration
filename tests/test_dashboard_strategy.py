@@ -101,7 +101,7 @@ class DashboardStrategyPythonTests(unittest.TestCase):
         self.assertIn("cache_headers=True", frontend_py)
         self.assertIn("frontend_strategy_registered", frontend_py)
         manifest = json.loads((COMPONENT / "manifest.json").read_text(encoding="utf-8"))
-        self.assertEqual(manifest["version"], "2.5.38")
+        self.assertEqual(manifest["version"], "2.5.39")
         self.assertIn("frontend", manifest["after_dependencies"])
         self.assertIn("http", manifest["after_dependencies"])
 
@@ -131,7 +131,7 @@ class DashboardStrategyPythonTests(unittest.TestCase):
         self.assertEqual(add_js.call_count, 1)
         url = add_js.call_args.args[1]
         self.assertTrue(url.startswith("/chain_smoker_frontend/chain-smoker-strategy.js?v="))
-        self.assertIn("2.5.38", url)
+        self.assertIn("2.5.39", url)
         self.assertTrue(hass.data["chain_smoker"]["frontend_strategy_registered"])
 
     def test_js_generate_with_mock_hass(self) -> None:

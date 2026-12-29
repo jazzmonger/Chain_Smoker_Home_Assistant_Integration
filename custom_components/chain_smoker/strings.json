@@ -1,6 +1,6 @@
 {
   "config": {
-    "flow_title": "Chain Smoker {name}",
+    "flow_title": "{name}",
     "step": {
       "user": {
         "title": "Chain Smoker",

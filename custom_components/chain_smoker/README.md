@@ -76,7 +76,7 @@ The panel loads in a **same-origin** iframe under your HA URL. Flutter reads `ha
 - **Username / password:** default **`chainsmoker`** / **`smokestuff`** (`includes/cs1pot_local_mqtt_auth.h`, same as the phone app `GrillMqtt.lanUsername` / `lanPassword`). NVS may store the same fixed pair.
 - **TLS:** off for the on-device broker. Leave TLS disabled unless you are testing a custom TLS front-end.
 
-The config flow connects, subscribes to **`cst/live`**, and uses **`device_id`** from the retained JSON snapshot as the config entry unique id (duplicate protection).
+The config flow connects, subscribes to **`cst/live`**, and uses **`device_id`** from the retained JSON snapshot as the config entry unique id (duplicate protection). Zeroconf discovery uses the same id from TXT `id` or the MAC hostname `cst1pot-xxxxxx.local` when TXT has no `id`.
 
 ### Discovery (mDNS)
 

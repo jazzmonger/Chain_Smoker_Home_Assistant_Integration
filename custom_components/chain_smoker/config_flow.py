@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import logging
+import re
 from typing import Any
 
 import voluptuous as vol
@@ -39,6 +41,12 @@ from .portal_client import async_portal_login
 from .portal_recipes import async_get_portal_recipes_manager
 from .mqtt_client import probe_device_id
 
+_LOGGER = logging.getLogger(__name__)
+
+# Split-MCU controllers: cst1pot- plus the last six hex digits of the radio MAC.
+_MAC_HOSTNAME_RE = re.compile(r"^cst1pot-[0-9a-f]{6}$")
+_HEX6_RE = re.compile(r"^[0-9a-f]{6}$")
+_LEGACY_HOSTNAME_RE = re.compile(r"^chainsmoker1pot-[0-9a-f]{4,5}$")
 
 _GENERIC_SMOKER_NAMES = frozenset(
     {
@@ -53,6 +61,92 @@ def _zeroconf_hostname_label(hostname: str | None) -> str:
     if not hostname:
         return ""
     return hostname.strip().rstrip(".").split(".", 1)[0].lower()
+
+
+def mac_hostname_unique_id(hostname: str | None) -> str:
+    """Return cst1pot-xxxxxx when hostname is the MAC-based controller id."""
+    label = _zeroconf_hostname_label(hostname)
+    if _MAC_HOSTNAME_RE.fullmatch(label):
+        return label
+    return ""
+
+
+def canonical_unique_id(raw: str | None) -> str:
+    """Normalize a device id or hostname to the config-entry unique_id scheme.
+
+    Manual setup stores the MQTT ``device_id`` (``cst1pot-ce9d64``). Zeroconf
+    uses the same form from TXT ``id`` or the MAC hostname label.
+    """
+    if raw is None:
+        return ""
+    value = str(raw).strip().rstrip(".").lower()
+    if not value:
+        return ""
+    if value.endswith(".local"):
+        value = value[: -len(".local")]
+    if "." in value and not re.fullmatch(r"(?:\d{1,3}\.){3}\d{1,3}", value):
+        value = value.split(".", 1)[0]
+    if _MAC_HOSTNAME_RE.fullmatch(value) or _LEGACY_HOSTNAME_RE.fullmatch(value):
+        return value
+    if _HEX6_RE.fullmatch(value):
+        return f"cst1pot-{value}"
+    if value.startswith("cst1pot-"):
+        tail = value.rsplit("-", 1)[-1]
+        if _HEX6_RE.fullmatch(tail):
+            return f"cst1pot-{tail}"
+    return value
+
+
+def unique_id_aliases(unique_id: str | None) -> set[str]:
+    """All unique_id strings that identify the same controller."""
+    aliases: set[str] = set()
+    raw = (unique_id or "").strip()
+    if raw:
+        aliases.add(raw)
+        aliases.add(raw.lower())
+    canonical = canonical_unique_id(unique_id)
+    if canonical:
+        aliases.add(canonical)
+        if _MAC_HOSTNAME_RE.fullmatch(canonical):
+            hex6 = canonical.split("-", 1)[1]
+            aliases.add(hex6)
+            aliases.add(hex6.upper())
+            aliases.add(f"cst1pot-{hex6.upper()}")
+            # Older firmware used chainsmoker1pot- plus five MAC hex digits.
+            aliases.add(f"chainsmoker1pot-{hex6[-5:]}")
+        elif _LEGACY_HOSTNAME_RE.fullmatch(canonical):
+            hex_part = canonical.rsplit("-", 1)[-1]
+            aliases.add(hex_part)
+            if len(hex_part) == 5:
+                # Cannot invent the missing sixth nibble; keep the legacy id.
+                pass
+    return {alias for alias in aliases if alias}
+
+
+def unique_ids_match(left: str | None, right: str | None) -> bool:
+    """True when two ids refer to the same controller."""
+    if not left or not right:
+        return False
+    if canonical_unique_id(left) and canonical_unique_id(left) == canonical_unique_id(
+        right
+    ):
+        return True
+    return bool(unique_id_aliases(left) & unique_id_aliases(right))
+
+
+def _txt_property(props: dict[Any, Any] | None, key: str) -> str | None:
+    """Read a zeroconf TXT value stored as str or bytes."""
+    if not props:
+        return None
+    raw = props.get(key)
+    if raw is None:
+        raw = props.get(key.encode())
+    if isinstance(raw, bytes):
+        raw = raw.decode(errors="replace")
+    if raw is None:
+        return None
+    text = str(raw).strip()
+    return text or None
 
 
 def _discovery_display_name(
@@ -74,6 +168,23 @@ def _discovery_display_name(
     if ip_str and label and ip_str != label:
         return f"{label} ({ip_str})"
     return label or ip_str or did
+
+
+def zeroconf_card_name(
+    *,
+    hostname: str | None,
+    device_id: str | None = None,
+) -> str:
+    """Discovery card title that distinguishes controllers on the LAN."""
+    label = (
+        mac_hostname_unique_id(hostname)
+        or _zeroconf_hostname_label(hostname)
+        or canonical_unique_id(device_id)
+        or (device_id or "").strip()
+    )
+    if label:
+        return f"Chain Smoker ({label})"
+    return "Chain Smoker"
 
 
 STEP_USER_SCHEMA = vol.Schema(
@@ -103,6 +214,40 @@ class ChainSmokerConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         self._password: str = DEFAULT_LAN_MQTT_PASSWORD
         self._use_tls: bool = False
         self._verify_tls: bool = True
+
+    def _entry_for_unique_id(self, unique_id: str):
+        """Find a configured or ignored entry matching unique_id or an alias."""
+        lookup = getattr(
+            self.hass.config_entries, "async_entry_for_domain_unique_id", None
+        )
+        if callable(lookup):
+            for alias in unique_id_aliases(unique_id):
+                entry = lookup(DOMAIN, alias)
+                if entry is not None:
+                    return entry
+        current = getattr(self, "_async_current_entries", None)
+        entries = current() if callable(current) else []
+        for entry in entries:
+            if unique_ids_match(getattr(entry, "unique_id", None), unique_id):
+                return entry
+        return None
+
+    async def _async_bind_unique_id(
+        self,
+        unique_id: str,
+        *,
+        updates: dict[str, Any] | None = None,
+    ) -> None:
+        """Set unique_id, matching existing entries that used another id form."""
+        matched = unique_id
+        existing = self._entry_for_unique_id(unique_id)
+        if existing is not None and existing.unique_id:
+            matched = existing.unique_id
+        await self.async_set_unique_id(matched)
+        if updates is not None:
+            self._abort_if_unique_id_configured(updates=updates)
+        else:
+            self._abort_if_unique_id_configured()
 
     @staticmethod
     @callback
@@ -134,10 +279,10 @@ class ChainSmokerConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
             if device_id is None:
                 errors["base"] = "cannot_connect"
             else:
-                await self.async_set_unique_id(device_id)
-                self._abort_if_unique_id_configured()
+                unique_id = canonical_unique_id(device_id) or str(device_id).strip()
+                await self._async_bind_unique_id(unique_id)
                 default_title = _discovery_display_name(
-                    device_id, hostname=None, ip=host
+                    unique_id, hostname=None, ip=host
                 )
                 return self.async_create_entry(
                     title=user_input.get("name") or default_title,
@@ -163,56 +308,52 @@ class ChainSmokerConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
             return self.async_abort(reason="not_cst1pot")
 
         host = discovery_info.host
-        hostname_label = _zeroconf_hostname_label(discovery_info.hostname)
-        if hostname_label:
-            existing = self.hass.config_entries.async_entry_for_domain_unique_id(
-                DOMAIN, hostname_label
-            )
-            if existing is not None:
-                await self.async_set_unique_id(hostname_label)
-                self._abort_if_unique_id_configured()
-
+        hostname = discovery_info.hostname
+        hostname_label = _zeroconf_hostname_label(hostname)
+        mac_id = mac_hostname_unique_id(hostname)
         props = discovery_info.properties or {}
-        device_id = props.get(b"id") or props.get("id")
-        if isinstance(device_id, bytes):
-            device_id = device_id.decode()
-        port_raw = props.get(b"mqtt_port") or props.get("mqtt_port")
-        if isinstance(port_raw, bytes):
-            port_raw = port_raw.decode()
+        txt_id = _txt_property(props, "id")
+        port_raw = _txt_property(props, "mqtt_port")
         try:
             mqtt_port = int(port_raw) if port_raw is not None else DEFAULT_LAN_MQTT_PORT
         except (TypeError, ValueError):
             mqtt_port = DEFAULT_LAN_MQTT_PORT
 
-        if not device_id:
-            device_id = await probe_device_id(
+        unique_id = canonical_unique_id(txt_id) if txt_id else ""
+        if not unique_id and mac_id:
+            unique_id = mac_id
+        if not unique_id:
+            probed = await probe_device_id(
                 self.hass,
                 host,
                 mqtt_port,
                 DEFAULT_LAN_MQTT_USERNAME,
                 DEFAULT_LAN_MQTT_PASSWORD,
             )
+            unique_id = canonical_unique_id(probed) if probed else ""
+            if not unique_id and hostname_label:
+                unique_id = canonical_unique_id(hostname_label) or hostname_label
+                _LOGGER.warning(
+                    "Zeroconf MQTT probe failed for %s (hostname %s); "
+                    "using hostname as unique_id",
+                    host,
+                    hostname_label,
+                )
+            elif not unique_id:
+                _LOGGER.warning(
+                    "Zeroconf discovery aborted for %s: TXT has no id, "
+                    "hostname %r is not a MAC id, and MQTT probe failed",
+                    host,
+                    hostname or "",
+                )
+                return self.async_abort(reason="cannot_connect")
 
-        if not device_id:
-            return self.async_abort(reason="cannot_connect")
-
-        await self.async_set_unique_id(str(device_id))
-        self._abort_if_unique_id_configured()
-
-        name_raw = props.get(b"name") or props.get("name")
-        if isinstance(name_raw, bytes):
-            name_raw = name_raw.decode()
-        if isinstance(name_raw, str):
-            name_raw = name_raw.strip() or None
-        else:
-            name_raw = None
-
-        display_name = _discovery_display_name(
-            str(device_id),
-            hostname=discovery_info.hostname,
-            ip=host,
-            txt_name=name_raw,
+        await self._async_bind_unique_id(
+            unique_id,
+            updates={CONF_HOST: host, CONF_MQTT_PORT: mqtt_port},
         )
+
+        display_name = zeroconf_card_name(hostname=hostname, device_id=unique_id)
 
         self._host = host
         self._port = mqtt_port
@@ -271,7 +412,7 @@ class ChainSmokerConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
             )
             if device_id is None:
                 errors["base"] = "cannot_connect"
-            elif device_id != reconfigure_entry.unique_id:
+            elif not unique_ids_match(device_id, reconfigure_entry.unique_id):
                 errors["base"] = "wrong_device"
             else:
                 return self.async_update_reload_and_abort(
