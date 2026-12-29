@@ -8,30 +8,35 @@
 <script>
 (function () {
   var dest = new URLSearchParams(window.location.search);
-  var parentSearch = '';
-  try {
-    if (window.parent && window.parent !== window) {
-      parentSearch = window.parent.location.search || '';
+  function copyRouteParams(search) {
+    if (!search) {
+      return;
     }
-  } catch (e) {
-    parentSearch = '';
-  }
-  if (!parentSearch) {
-    parentSearch = window.location.search || '';
-  }
-  if (parentSearch) {
-    var parentParams = new URLSearchParams(
-      parentSearch.charAt(0) === '?' ? parentSearch.slice(1) : parentSearch
+    var params = new URLSearchParams(
+      search.charAt(0) === '?' ? search.slice(1) : search
     );
-    var entryId = parentParams.get('entry_id');
-    if (entryId) {
+    var entryId = params.get('entry_id');
+    if (entryId && !dest.get('entry_id')) {
       dest.set('entry_id', entryId);
     }
-    var view = parentParams.get('view');
-    if (view) {
+    var view = params.get('view');
+    if (view && !dest.get('view')) {
       dest.set('view', view);
     }
   }
+  try {
+    var current = window;
+    for (var depth = 0; depth < 6; depth++) {
+      if (!current.parent || current.parent === current) {
+        break;
+      }
+      current = current.parent;
+      copyRouteParams(current.location.search || '');
+    }
+  } catch (e) {
+    /* Cross-origin ancestor: keep the iframe URL params. */
+  }
+  copyRouteParams(window.location.search || '');
   var qs = dest.toString();
   window.location.replace('index.html' + (qs ? '?' + qs : ''));
 })();

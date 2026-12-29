@@ -78,9 +78,14 @@ class DashboardStrategyPythonTests(unittest.TestCase):
         self.assertIn("window.customStrategies", source)
         self.assertIn('strategyType: "dashboard"', source)
         self.assertIn('name: "Chain Smoker"', source)
+        self.assertIn("Opens the Chain Smoker app full screen", source)
         self.assertIn("documentationURL", source)
         self.assertIn("customElements.define", source)
-        self.assertIn("customElements.get(TAG)", source)
+        self.assertIn("chain-smoker-app", source)
+        self.assertIn("/chain_smoker_panel", source)
+        self.assertIn("ha_panel_frame.html", source)
+        self.assertNotIn("gauge-card-pro", source)
+        self.assertNotIn("button-card", source)
         self.assertNotIn("cdn.", source.lower())
         self.assertNotIn("https://unpkg.com", source)
         self.assertNotIn("https://cdn.jsdelivr.net", source)
@@ -96,7 +101,7 @@ class DashboardStrategyPythonTests(unittest.TestCase):
         self.assertIn("cache_headers=True", frontend_py)
         self.assertIn("frontend_strategy_registered", frontend_py)
         manifest = json.loads((COMPONENT / "manifest.json").read_text(encoding="utf-8"))
-        self.assertEqual(manifest["version"], "2.5.37")
+        self.assertEqual(manifest["version"], "2.5.38")
         self.assertIn("frontend", manifest["after_dependencies"])
         self.assertIn("http", manifest["after_dependencies"])
 
@@ -126,7 +131,7 @@ class DashboardStrategyPythonTests(unittest.TestCase):
         self.assertEqual(add_js.call_count, 1)
         url = add_js.call_args.args[1]
         self.assertTrue(url.startswith("/chain_smoker_frontend/chain-smoker-strategy.js?v="))
-        self.assertIn("2.5.37", url)
+        self.assertIn("2.5.38", url)
         self.assertTrue(hass.data["chain_smoker"]["frontend_strategy_registered"])
 
     def test_js_generate_with_mock_hass(self) -> None:
