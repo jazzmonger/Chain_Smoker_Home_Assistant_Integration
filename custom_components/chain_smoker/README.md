@@ -155,13 +155,9 @@ JSON object. The firmware parses keys with simple string/number/bool extraction 
 
 ## Lovelace — per controller
 
-The integration does not create or edit a dashboard. On Home Assistant 2026.5 or newer, add one from **Settings → Dashboards → Add dashboard → Community dashboards → Chain Smoker**. The strategy discovers controllers and entity ids on its own. Optional YAML: `strategy: { type: custom:chain-smoker }`. Use `device_id` to limit the dashboard to one grill.
+The integration does not create or edit a dashboard. The **Chain Smoker** sidebar panel is registered automatically. On Home Assistant 2026.5 or newer, add a full-screen app dashboard from **Settings → Dashboards → Add dashboard → Community dashboards → Chain Smoker**. Optional YAML: `strategy: { type: custom:chain-smoker }`. Use `device_id` to open one controller.
 
-On older Home Assistant, copy the YAML from the repository [README](../../README.md#dashboard), create a dashboard, and paste it into the raw configuration editor. Replace `ce9d64` with this controller's hex suffix and replace the sample display name with the grill name.
-
-[Gauge Card Pro](https://github.com/benjamin-dcs/gauge-card-pro) (`custom:gauge-card-pro`), [button-card](https://github.com/custom-cards/button-card) (`custom:button-card`), and [card-mod](https://github.com/thomasloven/lovelace-card-mod) (`card-mod`) are optional enhancements. The strategy falls back to built-in cards when they are not loaded.
-
-The views are **Control**, **Temps**, **Recipes**, and **Config**, using that controller's `chain_smoker_XXXXXX_*` entity ids. Set ± calls `chain_smoker.adjust_setpoint`. **Modern** / **Classic** follows `select.chain_smoker_XXXXXX_dashboard_theme` (default Modern). That select is an integration entity, not an `input_select` helper, and it does not change the Home Assistant theme.
+On older Home Assistant, the repository [README](../../README.md#dashboard) still has the legacy card YAML under **Legacy card dashboard**. That layout uses [Gauge Card Pro](https://github.com/benjamin-dcs/gauge-card-pro) (`custom:gauge-card-pro`), [button-card](https://github.com/custom-cards/button-card) (`custom:button-card`), and [card-mod](https://github.com/thomasloven/lovelace-card-mod) (`card-mod`).
 
 Dashboards you already created, including YAML dashboards such as **`chain-smoker`** and **`chain-smoker-technology`**, are left unchanged.
 

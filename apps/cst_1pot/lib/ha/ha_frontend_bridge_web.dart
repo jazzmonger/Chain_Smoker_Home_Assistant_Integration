@@ -24,18 +24,51 @@ class HaFrontendBridge {
     lastProbeDetail = null;
   }
 
-  /// `entry_id` from the parent HA frontend route (`/chain-smoker?entry_id=…`).
+  /// Walk same-origin ancestors until the Home Assistant frontend document.
+  ///
+  /// The sidebar panel is one iframe deep. A Lovelace dashboard card is also
+  /// one iframe deep. Walking ancestors keeps the same hass connection if a
+  /// host page nests the panel.
+  static web.Window? _haHostWindow() {
+    try {
+      web.Window current = web.window;
+      for (var depth = 0; depth < 6; depth++) {
+        final parent = current.parent;
+        if (parent == null || parent == current) {
+          return null;
+        }
+        current = parent;
+        try {
+          if (current.document.querySelector('home-assistant') != null) {
+            return current;
+          }
+        } catch (e) {
+          _record('ancestor document inaccessible (cross-origin?): $e');
+          return null;
+        }
+      }
+    } catch (e) {
+      _record('ancestor probe exception: $e');
+    }
+    return null;
+  }
+
+  /// `entry_id` from a parent HA frontend route (`/chain-smoker?entry_id=…`).
   static String? entryIdFromParentSearch() {
     try {
-      final me = web.window;
-      final parent = me.parent;
-      if (parent == null || parent == me) return null;
-      final search = parent.location.search;
-      if (search.isEmpty) return null;
-      final q = search.startsWith('?') ? search : '?$search';
-      final id = Uri.parse('http://local$q').queryParameters['entry_id']?.trim();
-      if (id == null || id.isEmpty) return null;
-      return id;
+      web.Window current = web.window;
+      for (var depth = 0; depth < 6; depth++) {
+        final parent = current.parent;
+        if (parent == null || parent == current) return null;
+        current = parent;
+        final search = current.location.search;
+        if (search.isEmpty) continue;
+        final q = search.startsWith('?') ? search : '?$search';
+        final id =
+            Uri.parse('http://local$q').queryParameters['entry_id']?.trim();
+        if (id != null && id.isNotEmpty) return id;
+      }
+      return null;
     } catch (_) {
       return null;
     }
@@ -45,20 +78,12 @@ class HaFrontendBridge {
   static HaFrontendBridge? tryFromParent() {
     _resetProbe();
     try {
-      final me = web.window;
-      final parent = me.parent;
-      if (parent == null || parent == me) {
-        _record('not embedded (window.parent is self)');
+      final host = _haHostWindow();
+      if (host == null) {
+        _record('not embedded or <home-assistant> not found in ancestors');
         return null;
       }
-      web.Document parentDoc;
-      try {
-        parentDoc = parent.document;
-      } catch (e) {
-        _record('parent document inaccessible (cross-origin?): $e');
-        return null;
-      }
-      final haEl = parentDoc.querySelector('home-assistant');
+      final haEl = host.document.querySelector('home-assistant');
       if (haEl == null) {
         _record('parent <home-assistant> element not found');
         return null;
@@ -84,20 +109,12 @@ class HaFrontendBridge {
   static Future<HaParentAuthSnapshot?> parentAuthSnapshot() async {
     _resetProbe();
     try {
-      final me = web.window;
-      final parent = me.parent;
-      if (parent == null || parent == me) {
-        _record('not embedded (window.parent is self)');
+      final host = _haHostWindow();
+      if (host == null) {
+        _record('not embedded or <home-assistant> not found in ancestors');
         return null;
       }
-      web.Document parentDoc;
-      try {
-        parentDoc = parent.document;
-      } catch (e) {
-        _record('parent document inaccessible: $e');
-        return null;
-      }
-      final haEl = parentDoc.querySelector('home-assistant');
+      final haEl = host.document.querySelector('home-assistant');
       if (haEl == null) {
         _record('parent <home-assistant> not found');
         return null;
