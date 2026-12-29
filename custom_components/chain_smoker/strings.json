@@ -4,7 +4,7 @@
     "step": {
       "user": {
         "title": "Chain Smoker",
-        "description": "Enter the grill LAN hostname or IP. The integration connects to the on-grill MQTT broker (default port 1883, topic cst/live).",
+        "description": "Chain Smoker controllers are normally discovered automatically and appear under Settings → Devices & services → Discovered (after installing, restart Home Assistant once). The controller must be powered on and on the same network. If discovery is blocked (VLANs, mDNS filtering), enter the hostname (for example cst1pot-xxxxxx.local) or IP here. The integration connects to the on-grill MQTT broker (default port 1883, topic cst/live).",
         "data": {
           "host": "Host or IP",
           "mqtt_port": "MQTT port",
@@ -12,6 +12,13 @@
           "mqtt_password": "MQTT password",
           "use_tls": "Use TLS",
           "verify_tls": "Verify TLS certificate"
+        }
+      },
+      "pick_device": {
+        "title": "Select Chain Smoker",
+        "description": "Controllers found on the local network. Pick one to add it with the default LAN MQTT settings, or enter a hostname or IP manually.",
+        "data": {
+          "device": "Controller"
         }
       },
       "zeroconf_confirm": {
@@ -32,6 +39,7 @@
     },
     "error": {
       "cannot_connect": "Could not connect to the grill MQTT broker or read device_id from retained cst/live. Check host and port 1883, firewall, and credentials (default chainsmoker / smokestuff).",
+      "invalid_device": "Select a controller from the list, or enter a hostname or IP manually.",
       "wrong_device": "That host answered with a different device_id than this config entry."
     },
     "abort": {

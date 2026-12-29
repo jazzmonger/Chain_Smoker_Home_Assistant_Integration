@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import asyncio
+from dataclasses import dataclass
 import logging
 import re
 from typing import Any
@@ -42,6 +44,14 @@ from .portal_recipes import async_get_portal_recipes_manager
 from .mqtt_client import probe_device_id
 
 _LOGGER = logging.getLogger(__name__)
+
+# LAN browse during Set up. HA only registers manifest zeroconf matchers at
+# startup, so a fresh install can scan here without a restart.
+LAN_SCAN_TIMEOUT_S = 4.0
+LAN_RESOLVE_TIMEOUT_MS = 3000
+CONF_DEVICE = "device"
+MANUAL_PICK_VALUE = "manual"
+MANUAL_PICK_LABEL = "Enter IP address manually"
 
 # Split-MCU controllers: cst1pot- plus the last six hex digits of the radio MAC.
 _MAC_HOSTNAME_RE = re.compile(r"^cst1pot-[0-9a-f]{6}$")
@@ -187,6 +197,194 @@ def zeroconf_card_name(
     return "Chain Smoker"
 
 
+def lan_picker_label(
+    *,
+    hostname: str | None,
+    unique_id: str | None,
+    host: str | None,
+) -> str:
+    """Picker row: Chain Smoker (cst1pot-xxxxxx) — 192.168.x.x."""
+    name = zeroconf_card_name(hostname=hostname, device_id=unique_id)
+    ip_str = (host or "").strip()
+    if ip_str:
+        return f"{name} — {ip_str}"
+    return name
+
+
+def _mqtt_port_from_discovery(
+    *,
+    txt_port: str | None,
+    srv_port: int | None,
+) -> int:
+    """MQTT port from TXT mqtt_port, then SRV, then 1883."""
+    if txt_port is not None:
+        try:
+            return int(txt_port)
+        except (TypeError, ValueError):
+            pass
+    if srv_port:
+        try:
+            port = int(srv_port)
+        except (TypeError, ValueError):
+            port = 0
+        if port > 0:
+            return port
+    return DEFAULT_LAN_MQTT_PORT
+
+
+def _preferred_host(addresses: list[str]) -> str:
+    """Prefer an IPv4 address from a zeroconf resolve."""
+    cleaned = [addr.strip() for addr in addresses if addr and str(addr).strip()]
+    ipv4 = [addr for addr in cleaned if ":" not in addr]
+    if ipv4:
+        return ipv4[0]
+    return cleaned[0] if cleaned else ""
+
+
+def _service_addresses(info: Any) -> list[str]:
+    """Read resolved addresses without blocking the event loop."""
+    parsed = getattr(info, "parsed_addresses", None)
+    if callable(parsed):
+        try:
+            return [str(addr) for addr in parsed()]
+        except TypeError:
+            pass
+    raw = getattr(info, "addresses", None) or []
+    out: list[str] = []
+    for item in raw:
+        if isinstance(item, bytes):
+            if len(item) == 4:
+                out.append(".".join(str(part) for part in item))
+            continue
+        text = str(item).strip()
+        if text:
+            out.append(text)
+    return out
+
+
+@dataclass(frozen=True)
+class LanController:
+    """One `_cst1pot._tcp.local.` service resolved on the LAN."""
+
+    host: str
+    hostname: str
+    port: int
+    txt_id: str | None = None
+    txt_name: str | None = None
+
+
+@dataclass(frozen=True)
+class ResolvedLanController:
+    """A scanned controller with the config-entry unique_id scheme applied."""
+
+    unique_id: str
+    host: str
+    hostname: str
+    port: int
+    txt_name: str | None = None
+
+    @property
+    def picker_label(self) -> str:
+        return lan_picker_label(
+            hostname=self.hostname, unique_id=self.unique_id, host=self.host
+        )
+
+    @property
+    def entry_title(self) -> str:
+        return zeroconf_card_name(hostname=self.hostname, device_id=self.unique_id)
+
+
+def _controller_from_service_info(info: Any) -> LanController | None:
+    """Turn a resolved AsyncServiceInfo into host, port, hostname, and TXT."""
+    host = _preferred_host(_service_addresses(info))
+    if not host:
+        return None
+    hostname = str(getattr(info, "server", None) or "").strip().rstrip(".")
+    props = getattr(info, "properties", None) or {}
+    srv_port = getattr(info, "port", None)
+    try:
+        srv_port_int = int(srv_port) if srv_port is not None else None
+    except (TypeError, ValueError):
+        srv_port_int = None
+    return LanController(
+        host=host,
+        hostname=hostname,
+        port=_mqtt_port_from_discovery(
+            txt_port=_txt_property(props, "mqtt_port"),
+            srv_port=srv_port_int,
+        ),
+        txt_id=_txt_property(props, "id"),
+        txt_name=_txt_property(props, "name"),
+    )
+
+
+async def async_scan_lan_controllers(
+    hass: Any,
+    *,
+    timeout: float = LAN_SCAN_TIMEOUT_S,
+) -> list[LanController]:
+    """Browse `_cst1pot._tcp.local.` on Home Assistant's shared zeroconf.
+
+    Does not create a second Zeroconf instance and does not close the shared
+    one. Uses AsyncServiceBrowser and AsyncServiceInfo.async_request so the
+    event loop is not blocked.
+    """
+    from homeassistant.components.zeroconf import async_get_async_instance
+    from zeroconf import ServiceStateChange
+    from zeroconf.asyncio import AsyncServiceBrowser, AsyncServiceInfo
+
+    aiozc = await async_get_async_instance(hass)
+    zc = getattr(aiozc, "zeroconf", aiozc)
+    found_names: set[str] = set()
+
+    def _on_service_state_change(
+        zeroconf: Any,
+        service_type: str,
+        name: str,
+        state_change: Any,
+    ) -> None:
+        if state_change is ServiceStateChange.Removed:
+            return
+        if name:
+            found_names.add(name)
+
+    browser = AsyncServiceBrowser(
+        zc,
+        ZEROCONF_SERVICE_TYPE,
+        handlers=[_on_service_state_change],
+    )
+    try:
+        await asyncio.sleep(timeout)
+        names = sorted(found_names)
+    finally:
+        await browser.async_cancel()
+
+    async def _resolve(name: str) -> LanController | None:
+        info = AsyncServiceInfo(ZEROCONF_SERVICE_TYPE, name)
+        try:
+            resolved = await info.async_request(zc, LAN_RESOLVE_TIMEOUT_MS)
+        except Exception:  # noqa: BLE001
+            _LOGGER.debug("Could not resolve %s", name, exc_info=True)
+            return None
+        if not resolved:
+            return None
+        return _controller_from_service_info(info)
+
+    resolved = await asyncio.gather(*(_resolve(name) for name in names))
+    controllers: list[LanController] = []
+    seen_hosts: set[str] = set()
+    for item in resolved:
+        if item is None:
+            continue
+        key = f"{item.hostname}|{item.host}"
+        if key in seen_hosts:
+            continue
+        seen_hosts.add(key)
+        controllers.append(item)
+    controllers.sort(key=lambda item: (item.hostname.lower(), item.host))
+    return controllers
+
+
 STEP_USER_SCHEMA = vol.Schema(
     {
         vol.Required(CONF_HOST): str,
@@ -214,6 +412,8 @@ class ChainSmokerConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         self._password: str = DEFAULT_LAN_MQTT_PASSWORD
         self._use_tls: bool = False
         self._verify_tls: bool = True
+        self._scan_attempted: bool = False
+        self._discovered: dict[str, ResolvedLanController] = {}
 
     def _entry_for_unique_id(self, unique_id: str):
         """Find a configured or ignored entry matching unique_id or an alias."""
@@ -256,6 +456,60 @@ class ChainSmokerConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
     ) -> config_entries.OptionsFlow:
         return ChainSmokerOptionsFlow(config_entry)
 
+    async def _async_unique_id_from_lan(self, controller: LanController) -> str:
+        """Same unique_id scheme as zeroconf: TXT id, MAC hostname, then probe."""
+        unique_id = canonical_unique_id(controller.txt_id) if controller.txt_id else ""
+        mac_id = mac_hostname_unique_id(controller.hostname)
+        hostname_label = _zeroconf_hostname_label(controller.hostname)
+        if not unique_id and mac_id:
+            unique_id = mac_id
+        if not unique_id:
+            probed = await probe_device_id(
+                self.hass,
+                controller.host,
+                controller.port,
+                DEFAULT_LAN_MQTT_USERNAME,
+                DEFAULT_LAN_MQTT_PASSWORD,
+            )
+            unique_id = canonical_unique_id(probed) if probed else ""
+            if not unique_id and hostname_label:
+                unique_id = canonical_unique_id(hostname_label) or hostname_label
+        return unique_id
+
+    async def _async_unconfigured_controllers(
+        self, found: list[LanController]
+    ) -> list[ResolvedLanController]:
+        """Drop controllers that already have a config entry, including aliases."""
+        available: list[ResolvedLanController] = []
+        seen: list[str] = []
+        for controller in found:
+            unique_id = await self._async_unique_id_from_lan(controller)
+            if not unique_id:
+                continue
+            if any(unique_ids_match(unique_id, existing) for existing in seen):
+                continue
+            if self._entry_for_unique_id(unique_id) is not None:
+                continue
+            seen.append(unique_id)
+            available.append(
+                ResolvedLanController(
+                    unique_id=unique_id,
+                    host=controller.host,
+                    hostname=controller.hostname,
+                    port=controller.port,
+                    txt_name=controller.txt_name,
+                )
+            )
+        available.sort(key=lambda item: item.picker_label.lower())
+        return available
+
+    def _manual_user_form(self, errors: dict[str, str] | None = None) -> FlowResult:
+        return self.async_show_form(
+            step_id="user",
+            data_schema=STEP_USER_SCHEMA,
+            errors=errors or {},
+        )
+
     async def async_step_user(
         self, user_input: dict[str, Any] | None = None
     ) -> FlowResult:
@@ -295,9 +549,76 @@ class ChainSmokerConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                         CONF_VERIFY_TLS: verify_tls,
                     },
                 )
+            return self._manual_user_form(errors)
+
+        if not self._scan_attempted:
+            self._scan_attempted = True
+            try:
+                found = await async_scan_lan_controllers(self.hass)
+            except Exception:  # noqa: BLE001
+                _LOGGER.debug(
+                    "LAN scan for Chain Smoker controllers failed",
+                    exc_info=True,
+                )
+                found = []
+            available = await self._async_unconfigured_controllers(found)
+            if available:
+                self._discovered = {item.unique_id: item for item in available}
+                return await self.async_step_pick_device()
+        return self._manual_user_form(errors)
+
+    async def async_step_pick_device(
+        self, user_input: dict[str, Any] | None = None
+    ) -> FlowResult:
+        """Let the user confirm a scanned controller or enter a host manually."""
+        if not self._discovered:
+            return await self.async_step_user()
+
+        errors: dict[str, str] = {}
+        if user_input is not None:
+            choice = str(user_input.get(CONF_DEVICE) or "").strip()
+            if choice == MANUAL_PICK_VALUE:
+                self._discovered = {}
+                return await self.async_step_user()
+            selected = self._discovered.get(choice)
+            if selected is None:
+                for item in self._discovered.values():
+                    if unique_ids_match(item.unique_id, choice):
+                        selected = item
+                        break
+            if selected is None:
+                errors["base"] = "invalid_device"
+            else:
+                await self._async_bind_unique_id(selected.unique_id)
+                return self.async_create_entry(
+                    title=selected.entry_title,
+                    data={
+                        CONF_HOST: selected.host,
+                        CONF_MQTT_PORT: selected.port,
+                        CONF_MQTT_USERNAME: DEFAULT_LAN_MQTT_USERNAME,
+                        CONF_MQTT_PASSWORD: DEFAULT_LAN_MQTT_PASSWORD,
+                        CONF_USE_TLS: False,
+                        CONF_VERIFY_TLS: True,
+                    },
+                )
+
+        options = [
+            {"value": item.unique_id, "label": item.picker_label}
+            for item in self._discovered.values()
+        ]
+        options.append({"value": MANUAL_PICK_VALUE, "label": MANUAL_PICK_LABEL})
         return self.async_show_form(
-            step_id="user",
-            data_schema=STEP_USER_SCHEMA,
+            step_id="pick_device",
+            data_schema=vol.Schema(
+                {
+                    vol.Required(CONF_DEVICE): selector.SelectSelector(
+                        selector.SelectSelectorConfig(
+                            options=options,
+                            mode=selector.SelectSelectorMode.DROPDOWN,
+                        )
+                    )
+                }
+            ),
             errors=errors,
         )
 

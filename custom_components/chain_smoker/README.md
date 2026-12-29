@@ -62,7 +62,7 @@ The panel loads in a **same-origin** iframe under your HA URL. Flutter reads `ha
 
 2. Restart Home Assistant. Home Assistant 2026.11 or newer already includes paho-mqtt 2.1, which this integration imports. Do not pin a second copy.
 
-3. **Settings → Devices & services → Add integration → Chain Smoker**
+3. After a restart, confirm the controller under **Settings → Devices & services → Discovered**. To add it without restarting, press **Set up** on Chain Smoker and pick it from the LAN scan list. If discovery is blocked, enter the hostname (`cst1pot-xxxxxx.local`) or IP.
 
 ### HACS (custom repository)
 

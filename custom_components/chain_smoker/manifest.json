@@ -1,7 +1,7 @@
 {
   "domain": "chain_smoker",
   "name": "Chain Smoker",
-  "after_dependencies": ["frontend", "http"],
+  "after_dependencies": ["frontend", "http", "zeroconf"],
   "categories": ["appliances_cleaning.cooking"],
   "codeowners": ["@jazzmonger"],
   "config_flow": true,
@@ -10,6 +10,6 @@
   "iot_class": "local_push",
   "issue_tracker": "https://github.com/jazzmonger/Chain_Smoker_Home_Assistant_Integration/issues",
   "requirements": ["paho-mqtt>=2.1.0,<3"],
-  "version": "2.5.39",
+  "version": "2.5.40",
   "zeroconf": ["_cst1pot._tcp.local."]
 }
