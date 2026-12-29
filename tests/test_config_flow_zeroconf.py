@@ -99,10 +99,12 @@ class _ConfigFlow:
         data_schema=None,
         errors=None,
         description_placeholders=None,
+        **kwargs,
     ):
         return {
             "type": "form",
             "step_id": step_id,
+            "data_schema": data_schema,
             "errors": errors or {},
             "description_placeholders": description_placeholders or {},
         }
@@ -173,9 +175,28 @@ def _install_ha_stubs() -> None:
         def __call__(self, value):
             return value
 
+    class SelectSelectorMode:
+        DROPDOWN = "dropdown"
+        LIST = "list"
+
+    class SelectSelectorConfig:
+        def __init__(self, options=None, mode=None, **kwargs):
+            self.options = options
+            self.mode = mode
+
+    class SelectSelector:
+        def __init__(self, config=None):
+            self.config = config
+
+        def __call__(self, value):
+            return value
+
     selector.TextSelector = TextSelector
     selector.TextSelectorConfig = TextSelectorConfig
     selector.TextSelectorType = TextSelectorType
+    selector.SelectSelector = SelectSelector
+    selector.SelectSelectorConfig = SelectSelectorConfig
+    selector.SelectSelectorMode = SelectSelectorMode
 
     service_info = types.ModuleType("homeassistant.helpers.service_info")
     zeroconf_info = types.ModuleType("homeassistant.helpers.service_info.zeroconf")

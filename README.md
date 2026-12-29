@@ -62,6 +62,14 @@ Download `chain_smoker.zip` from the latest GitHub release. Extract it so these 
 
 Restart Home Assistant, then add the integration.
 
+## Adding your controller
+
+After a restart, a powered-on controller on the same network appears under **Settings → Devices & services → Discovered**. Confirm the card to add it.
+
+To add a controller without restarting, press **Set up** on Chain Smoker. Home Assistant scans the LAN and lists controllers such as `Chain Smoker (cst1pot-xxxxxx) — 192.168.x.x`. Pick one; you do not need to type an IP.
+
+If discovery is blocked (VLANs, mDNS filtering), choose **Enter IP address manually** and enter the hostname (`cst1pot-xxxxxx.local`) or IP.
+
 ## Setup
 
 - **Host:** LAN hostname (for example `chainsmoker1pot-a1b2c.local`) or IPv4.
