@@ -8,28 +8,30 @@ Local Home Assistant integration for a Chain Smoker 1-Pot controller. It talks t
 
 Control:
 
-<img width="538" height="879" alt="image" src="https://github.com/user-attachments/assets/c5db53f7-6f13-453c-8aab-f5f47a632ef6" />
+<img width="1057" height="784" alt="image" src="https://github.com/user-attachments/assets/f940022e-af81-488f-8f73-c0bb21f27e7e" />
+
 
 Temps:
 
-<img width="840" height="883" alt="image" src="https://github.com/user-attachments/assets/1009cd3a-5fc1-4e63-b47c-b1078bb91bfe" />
+<img width="816" height="743" alt="image" src="https://github.com/user-attachments/assets/32583fb6-3bb9-49ac-bfb0-92122300f56d" />
+
 
 Recipes:
 
-<img width="839" height="876" alt="image" src="https://github.com/user-attachments/assets/6f5436e5-bc9c-4930-b79f-da5b2970f67c" />
+<img width="1046" height="799" alt="image" src="https://github.com/user-attachments/assets/9e53e26c-498f-4750-b5c8-3085a7ec5383" />
 
 
 Home Assistant 2026.11 or newer.
 
 ## iPhone app
 
-iPhone: [install the Chain Smoker app with TestFlight](https://testflight.apple.com/join/NmAUu4u1).
+iPhone: (https://testflight.apple.com/join/NmAUu4u1)
 
 <img width="297" height="634" alt="image" src="https://github.com/user-attachments/assets/1d3cd94a-1f3e-440d-bd80-49407de80414" />
 
-## Android app
+## Android app - Google Play
 
-Download [Chain Smoker for Android](Apps/Chain-Smoker.apk) and install it.
+[Download [Chain Smoker for Android](Apps/Chain-Smoker.apk)](https://play.google.com/store/apps/details?id=com.chainsmoker.cst1pot) and install it.
 
 ## Mac app
 
