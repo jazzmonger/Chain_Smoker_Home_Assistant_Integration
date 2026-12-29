@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 
 import '../all_temps_time_windows.dart';
 import '../cook_theme.dart';
+import '../setpoint_history.dart';
 import '../temp_history.dart';
 import '../temp_units.dart';
 import '../widgets/graph_scrub.dart';
@@ -57,6 +58,7 @@ class AllTempsGraphSeries {
     this.enabled = true,
     this.dashed = false,
     this.rightAxis = false,
+    this.step = false,
   });
 
   final String id;
@@ -68,6 +70,9 @@ class AllTempsGraphSeries {
 
   /// Fire pot on the All view uses the right scale so it does not squash the probes.
   final bool rightAxis;
+
+  /// Setpoint holds the last value and jumps. Other series stay linear.
+  final bool step;
 }
 
 /// Time preset chips — sits just above the shell tab bar.
@@ -604,7 +609,15 @@ class _AllTempsPainter extends CustomPainter {
 
       final hits = <GraphScrubHit>[];
       for (final s in series) {
-        final v = s.history.valueAtTime(inspectTime);
+        final v = s.step
+            ? setpointAtTime(
+                sanitizeSetpointSamples([
+                  for (final sample in s.history.samples)
+                    (at: sample.at, f: sample.f),
+                ]),
+                inspectTime,
+              )
+            : s.history.valueAtTime(inspectTime);
         if (v == null) continue;
         final anchorY = s.rightAxis
             ? dataPlot.bottom - (v - rymin) / rspan * dataPlot.height
@@ -710,7 +723,17 @@ class _AllTempsPainter extends CustomPainter {
     DateTime end,
     DateTime origin,
   ) {
-    final pts = s.history.samplesInWindow(window, end);
+    final raw = s.history.samplesInWindow(window, end);
+    final pts = s.step
+        ? [
+            for (final v in setpointStepVertices(
+              sanitizeSetpointSamples([
+                for (final pt in raw) (at: pt.at, f: pt.value),
+              ]),
+            ))
+              (at: v.at, value: v.f),
+          ]
+        : raw;
     if (pts.isEmpty) return;
     final paint = Paint()
       ..color = s.color

@@ -16,6 +16,7 @@ import '../ha/ha_grill_list_row.dart';
 import '../models/device_state.dart';
 import '../models/esphome_entities.dart';
 import '../portal_api.dart';
+import '../setpoint_history.dart';
 import '../temp_history.dart';
 import '../temp_units.dart';
 import '../temps_series_look.dart';
@@ -257,7 +258,13 @@ class _HaTabletDashboardState extends State<HaTabletDashboard>
     }
     _chamber.push(s.chamberF);
     _firepot.push(s.firepotF);
-    _setHist.push(s.setpointF);
+    _setHist.push(
+      liveSetpointSampleF(
+        grillDataLive: s.grillDataLive,
+        live: widget.link.latestLive,
+        fallbackF: s.setpointF,
+      ),
+    );
     for (final entry in _catalog(s)) {
       if (entry.kind != AllTempsSeriesKind.localProbe &&
           entry.kind != AllTempsSeriesKind.cloudProbe) {
@@ -952,6 +959,7 @@ class _HaTabletDashboardState extends State<HaTabletDashboard>
           history: _historyFor('set'),
           color: _colorFor('set', HaTabletTheme.setGray),
           dashed: true,
+          step: true,
         ),
       if (_enabled.contains('firepot'))
         HaTabletGraphSeries(

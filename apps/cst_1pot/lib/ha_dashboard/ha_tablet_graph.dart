@@ -2,10 +2,20 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
+import '../setpoint_history.dart';
 import '../temp_history.dart';
 import '../temp_units.dart';
 import '../widgets/graph_scrub.dart';
 import 'ha_tablet_theme.dart';
+
+/// Hold-last for a step series, otherwise the interpolated history value.
+double? haTabletSeriesValueAt(HaTabletGraphSeries series, DateTime at) {
+  if (!series.step) return series.history.valueAtTime(at);
+  final samples = sanitizeSetpointSamples([
+    for (final sample in series.history.samples) (at: sample.at, f: sample.f),
+  ]);
+  return setpointAtTime(samples, at);
+}
 
 class HaTabletGraphSeries {
   const HaTabletGraphSeries({
@@ -15,6 +25,7 @@ class HaTabletGraphSeries {
     this.label,
     this.rightAxis = false,
     this.dashed = false,
+    this.step = false,
   });
 
   final String id;
@@ -23,6 +34,9 @@ class HaTabletGraphSeries {
   final String? label;
   final bool rightAxis;
   final bool dashed;
+
+  /// Setpoint holds the last value and jumps. Other series stay linear.
+  final bool step;
 
   String get displayLabel {
     final named = label?.trim();
@@ -77,11 +91,11 @@ class _HaTabletGraphState extends State<HaTabletGraph> {
     );
     final tags = <String>[
       for (final s in widget.series)
-        if (s.history.valueAtTime(inspectTime) != null)
+        if (haTabletSeriesValueAt(s, inspectTime) != null)
           GraphScrub.valueTag(
             s.displayLabel,
             TempUnits.format(
-              s.history.valueAtTime(inspectTime)!,
+              haTabletSeriesValueAt(s, inspectTime)!,
               widget.unitsFahrenheit,
               includeUnit: true,
             ),
@@ -245,7 +259,7 @@ class _HaTabletGraphPainter extends CustomPainter {
 
     final hits = <GraphScrubHit>[];
     for (final s in series) {
-      final v = s.history.valueAtTime(inspectTime);
+      final v = haTabletSeriesValueAt(s, inspectTime);
       if (v == null) continue;
       final minV = s.rightAxis ? rightMin : leftMin;
       final maxV = s.rightAxis ? rightMax : leftMax;
@@ -305,31 +319,55 @@ class _HaTabletGraphPainter extends CustomPainter {
   ) {
     final spanMs = end.difference(start).inMilliseconds;
     if (spanMs <= 0 || maxV <= minV) return;
-    final buckets = <int, List<double>>{};
-    for (final sample in series.history.samples) {
-      if (sample.at.isBefore(start) || sample.at.isAfter(end)) continue;
-      final x =
-          plot.left +
-          plot.width * (sample.at.difference(start).inMilliseconds / spanMs);
-      buckets.putIfAbsent(x.round(), () => <double>[]).add(sample.f);
-    }
-    if (buckets.isEmpty) return;
-    final xs = buckets.keys.toList()..sort();
     final path = Path();
     Offset? last;
-    for (var i = 0; i < xs.length; i++) {
-      final vals = buckets[xs[i]]!;
-      final avg = vals.reduce((a, b) => a + b) / vals.length;
-      final y =
-          plot.bottom -
-          plot.height * ((avg - minV) / (maxV - minV)).clamp(0.0, 1.0);
-      final pt = Offset(xs[i].toDouble(), y);
-      if (i == 0) {
-        path.moveTo(pt.dx, pt.dy);
-      } else {
-        path.lineTo(pt.dx, pt.dy);
+    if (series.step) {
+      final samples = sanitizeSetpointSamples([
+        for (final sample in series.history.samples)
+          if (!sample.at.isBefore(start) && !sample.at.isAfter(end))
+            (at: sample.at, f: sample.f),
+      ]);
+      final vertices = setpointStepVertices(samples);
+      if (vertices.isEmpty) return;
+      for (var i = 0; i < vertices.length; i++) {
+        final sample = vertices[i];
+        final x = plot.left +
+            plot.width * (sample.at.difference(start).inMilliseconds / spanMs);
+        final y = plot.bottom -
+            plot.height * ((sample.f - minV) / (maxV - minV)).clamp(0.0, 1.0);
+        final pt = Offset(x, y);
+        if (i == 0) {
+          path.moveTo(pt.dx, pt.dy);
+        } else {
+          path.lineTo(pt.dx, pt.dy);
+        }
+        last = pt;
       }
-      last = pt;
+    } else {
+      final buckets = <int, List<double>>{};
+      for (final sample in series.history.samples) {
+        if (sample.at.isBefore(start) || sample.at.isAfter(end)) continue;
+        final x =
+            plot.left +
+            plot.width * (sample.at.difference(start).inMilliseconds / spanMs);
+        buckets.putIfAbsent(x.round(), () => <double>[]).add(sample.f);
+      }
+      if (buckets.isEmpty) return;
+      final xs = buckets.keys.toList()..sort();
+      for (var i = 0; i < xs.length; i++) {
+        final vals = buckets[xs[i]]!;
+        final avg = vals.reduce((a, b) => a + b) / vals.length;
+        final y =
+            plot.bottom -
+            plot.height * ((avg - minV) / (maxV - minV)).clamp(0.0, 1.0);
+        final pt = Offset(xs[i].toDouble(), y);
+        if (i == 0) {
+          path.moveTo(pt.dx, pt.dy);
+        } else {
+          path.lineTo(pt.dx, pt.dy);
+        }
+        last = pt;
+      }
     }
     final paint = Paint()
       ..color = series.color

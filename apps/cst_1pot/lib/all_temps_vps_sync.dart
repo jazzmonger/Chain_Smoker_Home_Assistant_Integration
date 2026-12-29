@@ -5,6 +5,7 @@ import 'all_temps_probe_labels.dart';
 import 'controller_registry.dart';
 import 'models/live_probes.dart';
 import 'portal_api.dart';
+import 'setpoint_history.dart';
 import 'temp_history.dart';
 
 /// Backfill and live fallbacks from VPS All Temps (chamber, set, bound probes).
@@ -185,7 +186,7 @@ class AllTempsVpsSync {
       changed = true;
     }
     final set = payload['setpoint_f'];
-    if (set is num) {
+    if (set is num && isValidCookSetpointF(set)) {
       setpointF = set.toDouble();
       changed = true;
     }
@@ -209,7 +210,7 @@ class AllTempsVpsSync {
     final setPts = payload['setpoint_points'];
     if (setPts is List && _setHists.isNotEmpty) {
       for (final hist in _setHists) {
-        final merged = _mergePoints(hist, setPts);
+        final merged = _mergePoints(hist, setPts, setpoint: true);
         if (merged) {
           hist.sortSamplesByTime();
         }
@@ -372,7 +373,7 @@ class AllTempsVpsSync {
       }
       if (setpoint) {
         final sp = row['setpoint_f'];
-        if (sp is num) {
+        if (sp is num && isValidCookSetpointF(sp)) {
           for (final hist in _setHists) {
             if (hist.mergeSampleIfMissing(at, sp.toDouble())) {
               changed = true;
@@ -472,13 +473,14 @@ class AllTempsVpsSync {
     return changed;
   }
 
-  bool _mergePoints(TempHistory hist, List points) {
+  bool _mergePoints(TempHistory hist, List points, {bool setpoint = false}) {
     var changed = false;
     for (final pt in points) {
       if (pt is! List || pt.length < 2) continue;
       final ms = pt[0];
       final temp = pt[1];
       if (ms is! num || temp is! num) continue;
+      if (setpoint && !isValidCookSetpointF(temp)) continue;
       final at = DateTime.fromMillisecondsSinceEpoch(ms.round(), isUtc: true)
           .toLocal();
       if (hist.mergeSampleIfMissing(at, temp.toDouble())) changed = true;
